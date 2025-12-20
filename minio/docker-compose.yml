@@ -1,0 +1,18 @@
+# Reference: https://thanhtunguet.info/posts/install-minio-using-docker-compose/
+
+version: '3.8'
+services:
+  minio:
+    image: quay.io/minio/minio:latest
+    ports:
+      - "9000:9000" # S3 API & Console
+      - "9001:9001" # MinIO Web Console (GUI)
+    volumes:
+      - minio_storage:/data
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: [ "server", "--console-address", ":9001", "/data" ]
+
+volumes:
+  minio_storage:

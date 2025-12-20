@@ -1,0 +1,58 @@
+% !TEX root = ../thesis.tex
+\newcommand{\titel}[1]{\renewcommand{\thetitel}{#1}}
+\newcommand{\autor}[1]{\renewcommand{\theautor}{#1}}
+\newcommand{\ortUndDatum}[1]{\renewcommand{\theortUndDatum}{#1}}
+\newcommand{\thesistyp}[1]{\renewcommand{\thethesistyp}{#1}}
+\newcommand{\abschluss}[1]{\renewcommand{\theabschluss}{#1}}
+\newcommand{\firstExaminer}[1]{\renewcommand{\thefirstExaminer}{#1}}
+\newcommand{\secondExaminer}[1]{\renewcommand{\thesecondExaminer}{#1}}
+\newcommand{\fachbereich}[1]{\renewcommand{\thefachbereich}{#1}}
+\newcommand{\studiengang}[1]{\renewcommand{\thestudiengang}{#1}}
+
+\newcommand{\thetitel}{}
+\newcommand{\theautor}{}
+\newcommand{\theortUndDatum}{}
+\newcommand{\thethesistyp}{}
+\newcommand{\theabschluss}{}
+\newcommand{\thefirstExaminer}{}
+\newcommand{\thesecondExaminer}{}
+\newcommand{\thefachbereich}{}
+\newcommand{\thestudiengang}{}
+
+\newcommand{\htwTitelSeite}{
+    \thispagestyle{empty}
+    \begin{center}
+
+        % --- HTW Logo ---
+        \includegraphics[width=0.35\textwidth]{S04_HTW_Berlin_Logo_pos_FARBIG_RGB.jpg}\\[1cm]
+        \hrule
+        \vspace{1cm}
+        % --- Green Title ---
+        {\color{htwGreen}\fontsize{20pt}{24pt}\textbf{\thetitel}}\\[1.2cm]
+        \hrule
+        \vspace{0.8cm}
+        % --- Thesis Type ---
+        {\Large \thethesistyp}\\[1.5cm]
+
+        % --- Study Program ---
+        {\normalsize Name des Studiengangs}\\[1ex]
+        {\Large\thestudiengang}\\[1cm]
+
+        % --- Fachbereich ---
+        {\color{htwGreen}\Large \textbf{Fachbereich \thefachbereich}}\\[1cm]
+
+        % --- Author ---
+        vorgelegt von\\[1ex]
+        {\LARGE\theautor}\\[3cm]
+
+        % --- Date ---
+        Datum:\\[0.5ex]
+        {\theortUndDatum}\\[2cm]
+
+        % --- Gutachter section ---
+        \LARGE
+        Erstgutachter: \thefirstExaminer\\[1ex]
+        Zweitgutachter: \thesecondExaminer
+
+    \end{center}
+}

@@ -1,0 +1,82 @@
+% !TEX root = ../thesis.tex
+
+% =============================
+% Document class
+% =============================
+\documentclass[
+    11pt,
+    a4paper,
+    twoside,
+    openany,
+    chapterprefix=false,
+    parskip=half,
+    listof=totoc,
+    bibliography=totoc
+]{scrbook}
+
+% =============================
+% Page layout
+% =============================
+\usepackage[
+    inner=3cm,
+    outer=2.5cm,
+    top=3cm,
+    bottom=2cm,
+    headsep=4ex,
+    footskip=30pt
+]{geometry}
+
+% =============================
+% Fonts & Typography
+% =============================
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{setspace}
+\setstretch{1.15} 
+
+% =============================
+% Language (English as main)
+% =============================
+\usepackage[english]{babel}
+\newcommand{\EN}[1]{\foreignlanguage{english}{#1}}
+
+% =============================
+% Quotation Marks
+% =============================
+\usepackage{csquotes}
+
+% =============================
+% Graphics
+% =============================
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\definecolor{htwGreen}{RGB}{120,184,2}
+
+% =============================
+% Header & Footer
+% =============================
+\usepackage[automark,headsepline]{scrlayer-scrpage}
+\clearpairofpagestyles
+\automark[section]{chapter}
+\ihead{\headmark}
+\ohead{\pagemark}
+\setkomafont{pagehead}{\normalfont}
+\pagestyle{scrheadings}
+\renewcommand*{\chapterpagestyle}{scrheadings}
+
+% =============================
+% Bibliography (biblatex + biber)
+% =============================
+\usepackage[
+    backend=biber,
+    style=alphabetic,
+    natbib=true
+]{biblatex}
+\addbibresource{references/references.bib}
+
+% =============================
+% Acronyms
+% =============================
+\usepackage{acronym}

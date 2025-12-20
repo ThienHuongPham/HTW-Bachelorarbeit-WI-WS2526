@@ -1,0 +1,46 @@
+\input{settings/preamble}
+\graphicspath{{pictures/}}
+
+\begin{document}
+
+% =====================================================
+% COVER PAGE
+% =====================================================
+\input{chapters/00_cover_page}
+\titel{Benchmarking Open Table Formats in a Streaming On-Premise Data Lakehouse}
+\autor{Thien Huong Pham}
+\ortUndDatum{Berlin, \today} 
+\thesistyp{Bachelorarbeit}
+\abschluss{Bachelor of Science (B. Sc.)}
+\firstExaminer{Prof. Dr. Martin Kempa}
+\secondExaminer{Gregor Maximilian Flachs}
+\fachbereich{4}
+\studiengang{Wirtschaftsinformatik}
+\htwTitelSeite
+
+% =====================================================
+% FRONT MATTER
+% =====================================================
+\frontmatter
+\input{chapters/01_ack}
+\input{chapters/02_abstract}
+\tableofcontents
+\listoffigures
+\listoftables
+\input{chapters/03_abbre}
+
+% =====================================================
+% MAIN MATTER
+% =====================================================
+\mainmatter
+\input{chapters/11_intro}
+
+% =====================================================
+% BACK MATTER
+% =====================================================
+\backmatter
+\printbibliography[heading=bibintoc]
+\input{chapters/98_ki_verzeichnis}
+\input{chapters/99_authorship}
+
+\end{document}

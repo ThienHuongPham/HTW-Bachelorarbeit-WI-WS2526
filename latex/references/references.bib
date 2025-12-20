@@ -1,0 +1,120 @@
+@article{armbrustDeltaLakeHighPerformance2020,
+  title = {Delta {{Lake}}: {{High-Performance ACID Table Storage}} over {{Cloud Object Stores}}},
+  shorttitle = {Delta Lake},
+  author = {Armbrust, Michael and Das, Tathagata and Sun, Liwen and Yavuz, Burak and Zhu, Shixiong and Murthy, Mukul and Torres, Joseph and Van Hovell, Herman and Ionescu, Adrian and Łuszczak, Alicja and Świtakowski, Michał and Szafrański, Michał and Li, Xiao and Ueshin, Takuya and Mokhtar, Mostafa and Boncz, Peter and Ghodsi, Ali and Paranjpye, Sameer and Senster, Pieter and Xin, Reynold and Zaharia, Matei},
+  date = {2020-08},
+  journaltitle = {Proceedings of the VLDB Endowment},
+  shortjournal = {Proc. VLDB Endow.},
+  volume = {13},
+  number = {12},
+  pages = {3411--3424},
+  issn = {2150-8097},
+  doi = {10.14778/3415478.3415560},
+  url = {https://dl.acm.org/doi/10.14778/3415478.3415560},
+  urldate = {2025-11-30},
+  abstract = {Cloud object stores such as Amazon S3 are some of the largest and most cost-effective storage systems on the planet, making them an attractive target to store large data warehouses and data lakes. Unfortunately, their implementation as key-value stores makes it difficult to achieve ACID transactions and high performance: metadata operations such as listing objects are expensive, and consistency guarantees are limited. In this paper, we present Delta Lake, an open source ACID table storage layer over cloud object stores initially developed at Databricks. Delta Lake uses a transaction log that is compacted into Apache Parquet format to provide ACID properties, time travel, and significantly faster metadata operations for large tabular datasets (e.g., the ability to quickly search billions of table partitions for those relevant to a query). It also leverages this design to provide high-level features such as automatic data layout optimization, upserts, caching, and audit logs. Delta Lake tables can be accessed from Apache Spark, Hive, Presto, Redshift and other systems. Delta Lake is deployed at thousands of Databricks customers that process exabytes of data per day, with the largest instances managing exabyte-scale datasets and billions of objects.},
+  langid = {english},
+  file = {C:\Users\thien\Zotero\storage\75ZAIS97\Armbrust et al. - 2020 - Delta lake high-performance ACID table storage over cloud object stores.pdf}
+}
+
+@article{camacho-rodriguezLSTBenchBenchmarkingLogStructured2024,
+  title = {{{LST-Bench}}: {{Benchmarking Log-Structured Tables}} in the {{Cloud}}},
+  shorttitle = {{{LST-Bench}}},
+  author = {Camacho-Rodríguez, Jesús and Agrawal, Ashvin and Gruenheid, Anja and Gosalia, Ashit and Petculescu, Cristian and Aguilar-Saborit, Josep and Floratou, Avrilia and Curino, Carlo and Ramakrishnan, Raghu},
+  date = {2024-03-12},
+  journaltitle = {Proceedings of the ACM on Management of Data},
+  shortjournal = {Proc. ACM Manag. Data},
+  volume = {2},
+  number = {1},
+  eprint = {2305.01120},
+  eprinttype = {arXiv},
+  eprintclass = {cs},
+  pages = {1--26},
+  issn = {2836-6573},
+  doi = {10.1145/3639314},
+  url = {http://arxiv.org/abs/2305.01120},
+  urldate = {2025-11-30},
+  abstract = {Data processing engines increasingly leverage distributed file systems for scalable, cost-effective storage. While the Apache Parquet columnar format has become a popular choice for data storage and retrieval, the immutability of Parquet files renders it impractical to meet the demands of frequent updates in contemporary analytical workloads. Log-Structured Tables (LSTs), such as Delta Lake, Apache Iceberg, and Apache Hudi, offer an alternative for scenarios requiring data mutability, providing a balance between efficient updates and the benefits of columnar storage. They provide features like transactions, time-travel, and schema evolution, enhancing usability and enabling access from multiple engines. Moreover, engines like Apache Spark and Trino can be configured to leverage the optimizations and controls offered by LSTs to meet specific business needs. Conventional benchmarks and tools are inadequate for evaluating the transformative changes in the storage layer resulting from these advancements, as they do not allow us to measure the impact of design and optimization choices in this new setting.},
+  langid = {english},
+  file = {C:\Users\thien\Zotero\storage\RSEIF2S9\Camacho-Rodríguez et al. - 2024 - LST-Bench Benchmarking Log-Structured Tables in the Cloud.pdf}
+}
+
+@article{eswararajComparativeStudyDelta2025,
+  title = {A {{Comparative Study}} of {{Delta Parquet}}, {{Iceberg}}, and {{Hudi}} for {{Automotive Data Engineering Use Cases}}},
+  author = {Eswararaj, Dinesh and Nellipudi, Ajay Babu and Kollati, Vandana},
+  date = {2025-07-31},
+  journaltitle = {International Journal of Computer Science and Engineering},
+  shortjournal = {SSRG-IJCSE},
+  volume = {12},
+  number = {7},
+  issn = {23488387},
+  doi = {10.14445/23488387/IJCSE-V12I17P104},
+  url = {https://www.internationaljournalssrg.org/IJCSE/paper-details?Id=609},
+  urldate = {2025-11-30},
+  abstract = {The automotive industry faces growing challenges in managing and analyzing vast volumes of data generated by vehicles, including sensor data, telemetry, diagnostics, and real -time operational insights. Efficient data engineering solutions are essential to unlock value from this data, which requires addressing issues such as latency, scalability, and data consistency. Modern data Lakehouse formats, such as Delta Parquet, Apache Iceberg, and Apache Hudi, have emerged as promising solutions for these challenges, offering robust features like ACID (Atomicity, Consistency, Isolation, Durability) transactions, schema enforcement, and real-time ingestion capabilities. These technologies combine the finest attributes of data lakes and data warehouses, providing a flexible and scalable architecture suitable for complex automotive use cases. This study presents a comparative analysis of Delta Parquet, Iceberg, and Hudi, with emphasis on real -world, time-series automotive telemetry data, including structured fields such as vehicle ID, timestamp, latitude/longitude, and event metrics. The evaluation covers data modeling approaches, partitioning strategies, and support for time -based analytics and Change Data Capture (CDC). The methodology involves evaluating these tools across several criteria, including performance, scalability, query support, data consistency, and ecosystem maturity. Key findings indicate that Delta Parquet excels in Machine Learning (ML) readiness and strong governance, Iceberg offers superior performance for batch analytics and cloud environments, while Hudi is optimized for real-time data ingestion and incremental processing. Each format demonstrates tradeoffs in query efficiency, time -travel capabilities, and update semantics under time-series workloads. The study provides valuable insights into how automotive companies can select or combine these formats based on specific use cases such as fleet management, predictive maintenance, and route optimization. The structured dataset and realistic query scen arios used in this work ensure that results are grounded in practical data engineering pipelines. The findings are particularly relevant for organizations looking to scale their data pipelines and integrate machine learning models in automotive application s.},
+  langid = {english},
+  file = {C:\Users\thien\Zotero\storage\YM3RRCXG\2025 - A Comparative Study of Delta Parquet, Iceberg, and Hudi for Automotive Data Engineering Use Cases.pdf}
+}
+
+@article{jainAnalyzingComparingLakehouse2023,
+  title = {Analyzing and {{Comparing Lakehouse Storage Systems}}},
+  author = {Jain, Paras and Kraft, Peter and Power, Conor and Das, Tathagata and Stoica, Ion and Zaharia, Matei},
+  date = {2023},
+  abstract = {Lakehouse storage systems that implement ACID transactions and other management features over data lake storage, such as Delta Lake, Apache Hudi and Apache Iceberg, have rapidly grown in popularity, replacing traditional data lakes at many organizations. These open storage systems with rich management features promise to simplify management of large datasets, accelerate SQL workloads, and offer fast, direct file access for other workloads, such as machine learning. However, the research community has not explored the tradeoffs in designing lakehouse systems in detail. In this paper, we analyze the designs of the three most popular lakehouse storage systems—Delta Lake, Hudi and Iceberg—and compare their performance and features among varying axes based on these designs. We also release a simple benchmark, LHBench, that researchers can use to compare other designs. LHBench is available at https://github.com/lhbench/lhbench.},
+  langid = {english},
+  file = {C:\Users\thien\Zotero\storage\ASZZWSNK\Jain et al. - 2023 - Analyzing and Comparing Lakehouse Storage Systems.pdf}
+}
+
+@book{kaplanDataLakehouseDummies2025,
+  title = {The {{Data Lakehouse For Dummies}}: {{Databricks Special Edition}}},
+  author = {Kaplan, Ari and Kara, Amit},
+  date = {2025},
+  publisher = {John Wiley \& Sons, Inc.},
+  location = {Hoboken, New Jersey},
+  langid = {english},
+  file = {C:\Users\thien\Zotero\storage\AYGX4NGQ\Kaplan and Kara - 2025 - The Data Lakehouse For Dummies®, Databricks Special Edition.pdf}
+}
+
+@book{kaushikkDataLakehouseRevolution2025,
+  title = {The {{Data Lakehouse Revolution}}: {{Harnessing}} the {{Power}} of {{Databricks}} for {{Generative AI}} and {{Machine Learning}}},
+  shorttitle = {The {{Data Lakehouse Revolution}}},
+  author = {Kaushikk, Rajaniesh},
+  date = {2025},
+  edition = {1st ed. 2025},
+  publisher = {Apress},
+  location = {Berkeley, CA},
+  doi = {10.1007/979-8-8688-1721-2},
+  isbn = {979-8-8688-1720-5 979-8-8688-1721-2},
+  langid = {english},
+  pagetotal = {1},
+  file = {C:\Users\thien\Zotero\storage\FBZV5ZRS\Kaushikk - 2025 - The Data Lakehouse Revolution Harnessing the Power of Databricks for Generative AI and Machine Lear.pdf}
+}
+
+@book{lesteveAzureDataLakehouse2022,
+  title = {The {{Azure Data Lakehouse Toolkit}}: {{Building}} and {{Scaling Data Lakehouses}} on {{Azure}} with {{Delta Lake}}, {{Apache Spark}}, {{Databricks}}, {{Synapse Analytics}}, and {{Snowflake}}},
+  shorttitle = {The {{Azure Data Lakehouse Toolkit}}},
+  author = {L'Esteve, Ron},
+  date = {2022},
+  publisher = {Apress},
+  location = {Berkeley, CA},
+  doi = {10.1007/978-1-4842-8233-5},
+  url = {https://link.springer.com/10.1007/978-1-4842-8233-5},
+  urldate = {2025-11-30},
+  isbn = {978-1-4842-8232-8 978-1-4842-8233-5},
+  langid = {english},
+  file = {C:\Users\thien\Zotero\storage\L22TDVN5\L'Esteve - 2022 - The Azure Data Lakehouse Toolkit Building and Scaling Data Lakehouses on Azure with Delta Lake, Apa.pdf}
+}
+
+@book{reisFundamentalsDataEngineering2022,
+  title = {Fundamentals of {{Data Engineering}}: {{Plan}} and {{Build Robust Data Systems}}},
+  shorttitle = {Fundamentals of Data Engineering},
+  author = {Reis, Joe and Housley, Matt},
+  date = {2022},
+  edition = {First edition},
+  publisher = {O'Reilly},
+  location = {Beijing Boston Farnham Sebastopol Tokyo},
+  isbn = {978-1-0981-0830-4},
+  langid = {english},
+  pagetotal = {422},
+  file = {C:\Users\thien\Zotero\storage\XT7VNFWQ\Reis and Housley - 2022 - Fundamentals of Data Engineering Plan and Build Robust Data Systems.pdf}
+}

@@ -1,0 +1,4 @@
+.texbuild/
+.venv/
+tpcds-kit/
+data/
