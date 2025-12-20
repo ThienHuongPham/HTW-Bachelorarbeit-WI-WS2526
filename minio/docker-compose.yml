@@ -1,6 +1,4 @@
 # Reference: https://thanhtunguet.info/posts/install-minio-using-docker-compose/
-
-version: '3.8'
 services:
   minio:
     image: quay.io/minio/minio:latest
