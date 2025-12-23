@@ -2,5 +2,44 @@
 \chapter{Introduction}
 
 \section{Motivation}
+In the current era of digitalization, enterprises are witnessing an exponential growth in data generation. According to Statista, the global volume of data is projected to reach 527 zettabytes by 2029, which is approximately three times higher than in 2024 \cite{statistaWorldwideDataCreated2025}. However, the challenge extends beyond data volume and velocity to include data variety. Research indicates a rapid growth of unstructured data across organizations and industries worldwide, with unstructured data dominating structured data in terms of volume \cite{madonnauniversityUnstructuredDataOverview2016}. Unlike traditional structured data that fits neatly into relational database tables, unstructured data does not conform to rigid schemas. Consequently, such data is typically stored in data lakes, which provide greater flexibility and lower storage costs. The differing storage and processing requirements of structured and unstructured data leads to a natural tendency to have a bifurcated architecture: a central data warehouse for high-performance structured analytics and a separate data lake for raw unstructured data. This two-tier approach often results in data silos, increased architectural complexity and data staleness. To address these limitations, the data lakehouse architecture has emerged, aiming to unify the strengths of data warehouses and data lakes within a single platform \cite{armbrustLakehouseNewGeneration2021}. 
 
-The field of data engineering ...
+Recognizing the potential of this architectural paradigm, organizations have increasingly incorporated lakehouse solutions into their core data strategies. According to the Data Lakehouse Market Analysis Report (2023–2033) published by Grand View Research in 2024, the global data lakehouse market was valued at approximately 9 billion USD in 2023 and is projected to reach 13.9 billion USD by 2025, with an expected compound annual growth rate of 23.2\% through 2033. By taking a closer look at the market projections, another interesting trend emerges: approximately 30\% of the market is attributed to on-premises deployments, a segment anticipated to grow steadily over the forecast period. On-premises solutions are particularly favored by organizations requiring strict control over sensitive data and regulatory compliance, as they enable customization, deep integration with legacy systems and reliable low-latency operations \cite{grandviewresearchDataLakehouseMarket2024}.
+
+Beyond the challenge of unstructured data, the velocity of data creation is also shifting, with real-time data becoming increasingly critical. According to IDC, real-time data accounted for approximately 15\% of the Global Datasphere in 2017 and is projected to reach nearly 25\% by 2025. This growth is largely driven by the rapid proliferation of \acs{IoT} devices, which are expected to generate over 90 zettabytes of data annually by 2025 \cite{reinselDigitizationWorld2020}. In this context, enterprises face increasing pressure to process data at the moment it is generated rather than relying solely on batch processing. Real-time analytics thus becomes a powerful tool for enabling timely, data-driven decision-making, enhancing organizational responsiveness and competitiveness.
+
+Acknowledging the converging trends of increasing demand for real-time analytics and the growing adoption of on-premises data lakehouse deployments, this thesis is motivated to investigate data lakehouse technology, with a particular focus on on-premises deployment and real-time data processing capabilities. The specific research objectives derived from this motivation are presented in the following section.
+
+\section{Objectives and Research Questions}
+\textbf{TO BE ADJUSTED!!!}
+
+\textbf{Mention the research gap/research challenges here??? e. g., prior studies/researches that focus on ..., this research ...???}
+
+The primary objective of this thesis is to design, implement and evaluate a reproducible streaming benchmark for open table formats in an on-premises data lakehouse environment. The work focuses on three open table formats Apache Hudi, Delta Lake and Apache Iceberg, which form the foundation of modern lakehouse architectures. To achieve this goal, a prototype on-premises streaming data lakehouse is constructed, leveraging Apache Kafka and Spark Structured Streaming to simulate a real-world setup for modern real-time applications such as IoT platforms and financial systems. To be more precise about the key aspects conducted in the comparative benchmark, the following research questions can be formulated to guide the investigation:
+
+\begin{itemize}
+    \item \textbf{Ingestion Throughput \& Latency:} How do the lakehouse formats compare regarding raw ingestion performance? Specifically, what are the achievable rows per second (\textit{Throughput}) and how much time elapses before the data becomes visible to readers (\textit{Data Visibility Latency})?
+  
+    \item \textbf{System Stability \& Consumer Lag:} Can the formats sustain the input rate over an extended period, or does the system eventually fall behind? This is measured by \textit{Consumer Lag}, which serves as a key indicator of whether the storage layer can keep pace with the streaming source.
+    
+    \item \textbf{Performance Degradation:} What is the observed \textit{Degradation Rate} of the pipeline as the stream persists? Specifically, how significantly does performance drop as "small files" accumulate and at what point does the metadata overhead become a bottleneck?
+    
+    \item \textbf{Storage Efficiency:} How efficient is each format regarding on-disk footprint? This question investigates the \textit{Storage Efficiency} by measuring the ratio of metadata overhead (e.g., transaction logs, manifest files) relative to the actual data size.
+\end{itemize}
+
+\section{Thesis Structure}
+\textbf{TO BE ADJUSTED!!!}
+
+Apart from the introduction, this thesis is structured into five main chapters:
+
+\textbf{Chapter 2 (Theoretical Background)} establishes the theoretical foundation of the study. It traces the evolution of data management from traditional Data Warehouses and Data Lakes to the modern Data Lakehouse. Furthermore, it provides a detailed technical examination of open table formats Delta Lake, Apache Hudi and Apache Iceberg and introduces the core technologies applied in the prototype.
+
+\textbf{Chapter 3 (State of the Art)} reviews the current landscape of research and benchmarking. It provides an overview of existing benchmarks and comparative studies and explicitly identifies the research gaps regarding on-premises streaming stability that this thesis aims to address.
+
+\textbf{Chapter 4 (Methodology)} defines the research design and methodological approach. It outlines the experimental strategy used to investigate the research questions, describes the specific benchmark scenarios and justifies the selection of the evaluation criteria and metrics.
+
+\textbf{Chapter 5 (Implementation)} details the technical realization of the benchmarking prototype. This chapter covers the setup and configuration of the deployed technologies and the end-to-end implementation of the streaming data pipeline.
+
+\textbf{Chapter 6 (Evaluation and Results)} presents the empirical findings of the study. It offers a comparative analysis of Apache Hudi, Delta Lake and Apache Iceberg based on the measured results and discusses these findings directly in the context of the formulated research questions.
+
+\textbf{Chapter 7 (Conclusion and Outlook)} concludes the thesis by summarizing the key insights and contributions. It discusses the limitations of the study and provides actionable recommendations for practitioners, along with suggestions for future research directions.
