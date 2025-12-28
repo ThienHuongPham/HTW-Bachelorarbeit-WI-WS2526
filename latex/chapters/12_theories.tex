@@ -1,4 +1,77 @@
 % !TEX root = ../thesis.tex
-\chapter{Fundamental Theories}
+\chapter{Fundamental Theories} \label{chapter:theories}
 
-\section{Data Lakehouse Architecture}
+\section{Evolution of Data Management Architectures}
+\subsection{Data Warehouses and the Schema-on-Write Approach}
+% Definition
+Data warehouses represent one of the earliest and most established architectural approaches for analytical data management. They are defined as centralized data hubs that store structured and highly formatted data for reporting and analytics, forming a core component of enterprise decision-support environments \cite[p. 98]{reisFundamentalsDataEngineering2022}. This concept was first introduced by Bill Inmon in the 1970s. His classical definition has remained influential, describing the warehouse as a “subject-oriented, integrated, nonvolatile, and time-variant collection of data” used to support management decision-making \cite[p. 31]{inmonBuildingDataWarehouse}. In this context, subject-oriented organizes data around key business entities rather than application functions, while integrated ensures consistency by unifying disparate data formats. Nonvolatile preserves historical data from modification or deletion, and time-variant enables the tracking of trends over long periods (e.g., 5–10 years), contrasting with the transient nature of operational databases \cite[p. 64]{vaismanDataWarehouseSystems2022}. This definition highlights not only the technical design but also the organizational role of the warehouse as a corporate information backbone.
+
+% Schema-on-Write Concept + other advantages + use cases
+The defining operational characteristic of the traditional data warehouse is the Schema-on-Write approach. In this paradigm, the structure of the data must be strictly defined before any data can be loaded into the system. This necessitates a robust \acs{ETL} pipeline  \cite[p. 625]{vaismanDataWarehouseSystems2022}. In this process, data is extracted from source systems, transformed to match the destination schema and business rules, which are imposed before storage, ensuring consistency and alignment with organizational semantics. This results in high data quality, strong governance, and reduced redundancy, reinforcing the notion of the warehouse as a central “single source of truth” \cite[p. 296]{reisFundamentalsDataEngineering2022}. Besides these governance benefits from the schema-on-write approach, data warehouses also offer several technical advantages. They deliver native \acs{ACID} transaction guarantees, which provide atomicity, isolation, and durability for analytical query correctness \cite[p. 588]{vaismanDataWarehouseSystems2022}. Furthermore, warehouses are optimized for enterprise \acs{BI} consumption, offering high-performance \acs{OLAP} queries through denormalized dimensional schemas such as star or snowflake models and enabling trusted insights through mature \acs{SQL}-based tooling and dashboards \cite[p. 46 \& chap. 5]{vaismanDataWarehouseSystems2022}. Typical business-critical applications include financial reporting, \acs{KPI} monitoring, and historical trend analysis, where consistency, performance, and predictable schemas outweigh architectural flexibility.
+
+% Limitations
+Despite their reliability strengths, traditional data warehouses exhibit key limitations, as their schema-on-write ingestion model, which requires predefined structure and multi-stage ETL pipelines, leads to long ingestion cycles and delayed analytical availability. The tight coupling of compute and storage in early on-premises warehouse appliances further amplifies infrastructure costs, which escalated rapidly as data volume grows \cite{armbrustLakehouseNewGeneration2021}. To mitigate these constraints, big-data warehouse extensions were introduced on top of distributed processing frameworks like Hadoop or Spark, enabling scalability and improving query performance for high-volume analytical workloads \cite[chap. 15]{vaismanDataWarehouseSystems2022}. However, even with distributed extensions, data warehouses still remain constrained by rigid data models and complex schema evolution, which makes handling semi-structured or unstructured data difficult, as these formats are not natively supported in \acs{SQL}-centric warehouse environments. Consequently, organizations began exploring more flexible architectures that could accommodate diverse data types and faster ingestion cycles, leading to the emergence of data lakes.
+
+
+\subsection{Data Lakes and the Schema-on-Read Approach}
+% Definition
+In the big-data era, organizations are not only experiencing exponential growth in the amount of data generated, but are also confronted with a rapidly increasing portion of unstructured data produced at unprecedented rates. Unstructured data dominates structured data in terms of volume \cite{madonnauniversityUnstructuredDataOverview2016}, but since this type of data does not conform to predefined schemas, traditional data warehouses are not well suited to handle it. Data warehouses mainly serve analytics and \acs{BI} workloads for data analysts and business analysts, while data scientists, who work predominantly with unstructured data for AI and ML model training, require a technology storing this vast amount of valuable unstructured data efficiently \cite{kosinskiDataWarehousesVs}. Driven by this requirement, the concept Data Lake was introduced. It was mentioned in 2010 by James Dixon to contrast Hadoop-based data storage from traditional data warehouse systems \cite{mathisDataLakes2017}. He described a data warehouse metaphorically as bottled water-cleaned, ready for consumption, while a data lake resembles a vast, natural body of water where data flows in continuously from source systems and can be accessed freely by different users \cite{dixonPentahoHadoopData2010}. This contrasts a data warehouse as reliable, structured and analysis-ready, while a data lake dumps data from various sources with diverse data formats and enables flexible ingestion for future analytic.
+
+% Components of a data lake
+Since the original definition from Dixon was informal, there is still no unified industry-wide agreement on which components a data lake must contain or how it should be technically structured, however, and is often even equated directly with Hadoop ecosystem \cite{mathisDataLakes2017}. Mathis also mentioned in his article that the typical architecture of a data lake can be described through its core components and the corresponding technologies, which include:  
+
+\begin{itemize}
+    \item A \textbf{distributed storage layer}, commonly implemented as \acs{HDFS} in on-premise environments or cloud object storage such as Amazon S3, Google Cloud Storage or Azure Data Lake Store, enabling scalable persistence through replication and striping across shared-nothing cluster nodes.
+    \item A \textbf{data intake layer}, supported by ingestion connectors, where data is either pulled from structured enterprise systems or pushed from external streams, which can be cleansed in-flight using engines such as Kafka or Spark Streaming. In comparison to the common \acs{ETL} process of data warehouses, for data lakes the \acs{ELT} pipeline is typically employed, facilitating a schema-on-read model where raw data is ingested into the storage immediately, deferring transformation until the point of analysis.
+    \item \textbf{Parallel compute frameworks} such as Hadoop MapReduce, Apache Spark or Flink, allowing micro-batch or stream-based data processing close to storage.
+    \item \textbf{Pipeline orchestration and scheduling tools} such as Apache NiFi, Oozie or Falcon, which enable modular data flow modeling and workflow automation.
+    \item \textbf{Columnar encoded file formats} such as Parquet, ORC or Avro, which embed schema metadata and allow query engines like Spark SQL or Hive to read only relevant column fragments and apply predicates at read time for improved performance.
+    \item A \textbf{central metadata and governance layer}, often implemented using graph-based metadata stores, capturing lineage, schema definitions, lifecycle dependencies, security classifications and audit logs to ensure traceability and resolve complex entity relationships across source systems.
+\end{itemize}
+
+% Advantages, use cases and disadvantages
+A data lake enables low-cost, highly scalable storage on commodity hardware or cloud clusters, handling massive data growth more economically than traditional warehouses \cite{armbrustLakehouseNewGeneration2021, singhArchitectureDataLake2019}. Moreover, its schema-on-read and \acs{ELT} approach allow faster, low-latency access to raw structured and unstructured data, supporting early data exploration and near real-time analytics that batch-oriented schema-on-write warehouses cannot provide, which is particularly attractive for exploratory analytics, data science, and machine-learning workloads \cite[chap. 15.12]{vaismanDataWarehouseSystems2022}. However, traditional data lake is also exposed significant weaknesses in governance, data management, and usability. It frequently turns into an unstructured data swamp filled with unused, low-visibility data, expanding to unwieldy volumes without solid schema management, cataloging or data discovery \cite[s. 102]{reisFundamentalsDataEngineering2022}. Furthermore, no \acs{ACID} compliance in traditional data lake storage leads to partial updates and inconsistency when multiple objects are modified \cite{singhArchitectureDataLake2019}. Because of these inherent limitations, it cannot fully replace data warehouse solutions as the sole source of truth for enterprises.
+
+
+\subsection{The Two-Tier Architecture Dilemma}
+
+As established in the previous sections, both data warehouses and data lakes have distinct advantages and limitations regarding data storage and analytical capabilities. Consequently, to capitalize on the strengths of both systems, organizations frequently integrate them into a hybrid, two-tier architecture. This architectural paradigm is critically analyzed by Armbrust et al., who highlight the operational complexities inherent in maintaining two disparate systems \cite{armbrustLakehouseNewGeneration2021}. As illustrated in figure \ref{fig:two_tier_architecture}, the common implementation of this pattern dictates that all raw data is initially ingested into a data lake. Subsequently, a curated subset of this data is extracted and loaded via \acs{ETL} pipelines into a downstream data warehouse to serve \acs{BI} and \acs{SQL}-based reporting workloads, while the lake remains the primary repository for unstructured data and machine learning tasks.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.4\textwidth]{../pictures/2.1.3_two_tier_architecture.png}
+    \caption{\centering The Two-Tier Data Architecture (Adapted from \cite{armbrustLakehouseNewGeneration2021} with permission from the author, published under CC4 license)}
+    \label{fig:two_tier_architecture}
+\end{figure}
+
+However, maintaining this hybrid environment introduces significant operational challenges. First, it suffers from reliability issues: ensuring consistency between the data lake and the warehouse requires continuous engineering effort to manage complex \acs{ETL} jobs, where failures can lead to data quality discrepancies between the two systems. Second, this architecture results in data staleness, as the latency inherent in loading the warehouse prevents operational teams from analyzing the most recent data available in the lake. Third, it increases the total cost of ownership due to the expense of duplicating data storage and the computational cost of continuously moving data between tiers. Finally, this separation creates a barrier for advanced analytics, since standard machine learning frameworks (e.g., TensorFlow, PyTorch) cannot efficiently read from proprietary warehouse formats, data often must be exported back to the lake for processing \cite{armbrustLakehouseNewGeneration2021}. Collectively, these factors complicate the data lifecycle, thereby reinforcing the urgent need for a unified architectural system.
+
+\section{The Data Lakehouse as a Unifying Architecture}
+    \subsection{Concept and Core Characteristics}
+    % Definition of Lakehouse (Design principles, Storage layout, Transaction handling, Meta data layers and ACID transactions on low-cost storage).
+    
+    \subsection{The Medallion Architecture (Multi-Hop)}
+    % Explain the data flow: Bronze (Raw) -> Silver (Cleaned/Enriched) -> Gold (Aggregated). This is relevant because your thesis focuses on the Ingestion (Bronze) layer.
+
+\section{Open Table Formats}
+    \subsection{Delta Lake}
+    % Focus on the Transaction Log (_delta_log), JSON commits, and Checkpointing.
+    
+    \subsection{Apache Iceberg}
+    % Focus on the Metadata Tree (Snapshots -> Manifest Lists -> Manifest Files). This is critical for your "Small File" discussion later.
+    
+    \subsection{Apache Hudi}
+    % Focus on the Timeline concept and the difference between Copy-on-Write (CoW) and Merge-on-Read (MoR).
+
+\section{Streaming Data Processing}
+
+    \subsection{Streaming vs batch}
+    
+    \subsection{Apache Kafka overview}
+    % Explain Topics, Partitions, and Offsets (how data enters the system).
+    
+    \subsection{Processing Engine: Spark Structured Streaming}
+    % Explain Micro-batch processing, the Catalyst Optimizer, and the difference between "Append" and "Complete" modes.
+
+    \subsection{Small File Problem in Streaming Lakehouses}
+
