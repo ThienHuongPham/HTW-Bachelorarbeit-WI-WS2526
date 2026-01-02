@@ -1,4 +1,5 @@
-.texbuild/
+latex/.texbuild/*
+!latex/.texbuild/thesis.pdf
 .venv/
 tpcds-kit/
 data/
