@@ -21,7 +21,10 @@
 % =====================================================
 % FRONT MATTER
 % =====================================================
+% Suppress an extra page break entering front matter
+\begingroup\let\clearpage\relax
 \frontmatter
+\endgroup
 \input{chapters/01_ack}
 \input{chapters/02_abstract}
 \tableofcontents
@@ -32,12 +35,17 @@
 % =====================================================
 % MAIN MATTER
 % =====================================================
+% Suppress an extra page break here to avoid a blank page
+\begingroup\let\clearpage\relax
 \mainmatter
+\endgroup
 \input{chapters/11_intro}
 \input{chapters/12_theories}
-
 \input{chapters/13_related_works}
-
+\input{chapters/14_methodology}
+\input{chapters/15_implementation}
+\input{chapters/16_analysis}
+\input{chapters/17_conclusion}
 % =====================================================
 % BACK MATTER
 % =====================================================
