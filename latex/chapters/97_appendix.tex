@@ -3,11 +3,11 @@
 \appendix
 \addchap{Appendix}
 \renewcommand{\thesection}{\Alph{section}}
+% Appendix A
 \section{Lakehouse Products and Open Table Formats in the Architecture}
 \label{sec:appendix_lakehouse_products}
 \begin{table}[H]
 \centering
-%\renewcommand{\arraystretch}{1.3}
 \begin{tabularx}{\textwidth}{|
   >{\raggedright\arraybackslash\hsize=0.7\hsize}X|
   >{\raggedright\arraybackslash\hsize=1.1\hsize}X|
@@ -24,5 +24,56 @@ Cloudera Inc. & Cloudera Open Data Lakehouse & Apache Iceberg \cite{clouderainc.
 Teradata & Teradata VantageCloud & Delta Lake, Apache Iceberg \cite{teradataPowerFasterInnovation2025} \\ \hline
 Dremio & Dremio & Apache Iceberg \cite{dremioDataLakehouse2025} \\ \hline
 Starburst Data Inc. & Starburst Open Data Lakehouse & Support Apache Hudi, Apache Iceberg, Delta Lake \cite{starburstdatainc.OpenDataLakehouse2025}\\ \hline
+\end{tabularx}
+\end{table}
+
+% Appendix B
+\newpage
+\section{Web\_sales Column Definitions}
+This table is adapted from the TPC-DS specification \cite{transactionprocessingperformancecouncilTPCBENCHMARKDS2024}.
+\label{sec:web_sales}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{|
+  >{\raggedright\arraybackslash\hsize=1.2\hsize}X|
+  >{\raggedright\arraybackslash\hsize=1.0\hsize}X|
+  >{\raggedright\arraybackslash\hsize=0.8\hsize}X|
+  >{\raggedright\arraybackslash\hsize=1.0\hsize}X|}
+\hline
+\textbf{Column} & \textbf{Datatype} & \textbf{Nullable} & \textbf{Key} \\ \hline
+ws\_sold\_date\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_sold\_time\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_ship\_date\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_item\_sk & identifier & No & Foreign key \& Primary key \\ \hline
+ws\_bill\_customer\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_bill\_cdemo\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_bill\_hdemo\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_bill\_addr\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_ship\_customer\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_ship\_cdemo\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_ship\_hdemo\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_ship\_addr\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_web\_page\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_web\_site\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_ship\_mode\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_warehouse\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_promo\_sk & identifier & Yes & Foreign key \\ \hline
+ws\_order\_number & identifier & No & Primary key \\ \hline
+ws\_quantity & integer & Yes &  \\ \hline
+ws\_wholesale\_cost & decimal(7,2) & Yes &  \\ \hline
+ws\_list\_price & decimal(7,2) & Yes &  \\ \hline
+ws\_sales\_price & decimal(7,2) & Yes &  \\ \hline
+ws\_ext\_discount\_amt & decimal(7,2) & Yes &  \\ \hline
+ws\_ext\_sales\_price & decimal(7,2) & Yes &  \\ \hline
+ws\_ext\_wholesale\_cost & decimal(7,2) & Yes &  \\ \hline
+ws\_ext\_list\_price & decimal(7,2) & Yes &  \\ \hline
+ws\_ext\_tax & decimal(7,2) & Yes &  \\ \hline
+ws\_coupon\_amt & decimal(7,2) & Yes &  \\ \hline
+ws\_ext\_ship\_cost & decimal(7,2) & Yes &  \\ \hline
+ws\_net\_paid & decimal(7,2) & Yes &  \\ \hline
+ws\_net\_paid\_inc\_tax & decimal(7,2) & Yes &  \\ \hline
+ws\_net\_paid\_inc\_ship & decimal(7,2) & Yes &  \\ \hline
+ws\_net\_paid\_inc\_ship\_tax & decimal(7,2) & Yes &  \\ \hline
+ws\_net\_profit & decimal(7,2) & Yes &  \\ \hline
 \end{tabularx}
 \end{table}

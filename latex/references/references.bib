@@ -6,6 +6,22 @@
   urldate = {2025-12-29}
 }
 
+@online{apachehive:QuickStarted2023,
+  title = {{{QuickStarted}}},
+  author = {{Apache Hive:}},
+  date = {2023-05-12},
+  url = {https://hive.apache.org/development/quickstart/},
+  urldate = {2026-05-01}
+}
+
+@online{apacheicebergIcebergTableSpec2026,
+  title = {Iceberg {{Table Spec}}: {{Delete Formats}}},
+  author = {{Apache Iceberg}},
+  date = {2026},
+  url = {https://iceberg.apache.org/spec/#delete-formats},
+  urldate = {2026-05-01}
+}
+
 @article{armbrustDeltaLakeHighPerformance2020,
   title = {Delta {{Lake}}: {{High-Performance ACID Table Storage}} over {{Cloud Object Stores}}},
   shorttitle = {Delta Lake},
@@ -32,6 +48,20 @@
   abstract = {This paper argues that the data warehouse architecture as we know it today will wither in the coming years and be replaced by a new architectural pattern, the Lakehouse, which will (i) be based on open direct-access data formats, such as Apache Parquet, (ii) have firstclass support for machine learning and data science, and (iii) offer state-of-the-art performance. Lakehouses can help address several major challenges with data warehouses, including data staleness, reliability, total cost of ownership, data lock-in, and limited use-case support. We discuss how the industry is already moving toward Lakehouses and how this shift may affect work in data management. We also report results from a Lakehouse system using Parquet that is competitive with popular cloud data warehouses on TPC-DS.},
   langid = {english},
   file = {C:\Users\thien\Zotero\storage\MDTA22XV\Armbrust et al. - 2021 - Lakehouse A New Generation of Open Platforms that Unify Data Warehousing and Advanced Analytics.pdf}
+}
+
+@book{beyerSiteReliabilityEngineering2016,
+  title = {Site {{Reliability Engineering}}: {{How Google Runs Production Systems}}},
+  shorttitle = {Site Reliability Engineering},
+  editor = {Beyer, Betsy and Jones, Chris and Petoff, Jennifer and Murphy, Niall Richard},
+  date = {2016},
+  edition = {First edition},
+  publisher = {O'Reilly},
+  location = {Beijing Boston Farnham Sebastopol Tokyo},
+  abstract = {Cover -- Copyright -- Table of Contents -- Foreword -- Preface -- Conventions Used in This Book -- Using Code Examples -- O'Reilly Safari -- How to Contact Us -- Acknowledgments -- Part I. Introduction -- Chapter 1. Introduction -- The Sysadmin Approach to Service Management -- Google's Approach to Service Management: Site Reliability Engineering -- Tenets of SRE -- Ensuring a Durable Focus on Engineering -- Pursuing Maximum Change Velocity Without Violating a Service's SLO -- Monitoring -- Emergency Response -- Change Management -- Demand Forecasting and Capacity Planning -- Provisioning -- Efficiency and Performance -- The End of the Beginning -- Chapter 2. The Production Environment at Google, from the Viewpoint of an SRE -- Hardware -- System Software That "Organizes" the Hardware -- Managing Machines -- Storage -- Networking -- Other System Software -- Lock Service -- Monitoring and Alerting -- Our Software Infrastructure -- Our Development Environment -- Shakespeare: A Sample Service -- Life of a Request -- Job and Data Organization -- Part II. Principles -- Chapter 3. Embracing Risk -- Managing Risk -- Measuring Service Risk -- Risk Tolerance of Services -- Identifying the Risk Tolerance of Consumer Services -- Identifying the Risk Tolerance of Infrastructure Services -- Motivation for Error Budgets1An early version of this section appeared as an article in -- login: (August 2015, vol. 40, no. 4). -- Forming Your Error Budget -- Benefits -- Chapter 4. Service Level Objectives -- Service Level Terminology -- Indicators -- Objectives -- Agreements -- Indicators in Practice -- What Do You and Your Users Care About? -- Collecting Indicators -- Aggregation -- Standardize Indicators -- Objectives in Practice -- Defining Objectives -- Choosing Targets -- Control Measures -- SLOs Set Expectations -- Agreements in Practice},
+  isbn = {978-1-4919-2912-4 978-1-4919-5118-7},
+  langid = {english},
+  pagetotal = {1}
 }
 
 @online{brooklyndataco.SettingTableBenchmarking2022,
@@ -96,6 +126,14 @@
   urldate = {2025-12-29}
 }
 
+@online{deltalakeWhatAreDeletion2026,
+  title = {What Are Deletion Vectors?},
+  author = {{Delta Lake}},
+  date = {2026},
+  url = {https://docs.delta.io/latest/delta-deletion-vectors.html},
+  urldate = {2026-05-01}
+}
+
 @online{dixonPentahoHadoopData2010,
   title = {Pentaho, {{Hadoop}}, and {{Data Lakes}}},
   author = {Dixon, James},
@@ -128,6 +166,14 @@
   file = {C:\Users\thien\Zotero\storage\YM3RRCXG\2025 - A Comparative Study of Delta Parquet, Iceberg, and Hudi for Automotive Data Engineering Use Cases.pdf}
 }
 
+@online{ewaschukMonitoringDistributedSystems2017,
+  title = {Monitoring {{Distributed Systems}}},
+  author = {Ewaschuk, Rob},
+  date = {2017},
+  url = {https://sre.google/sre-book/monitoring-distributed-systems/#xref_monitoring_golden-signals},
+  urldate = {2026-05-01}
+}
+
 @online{googlellcBuildYourApache2025,
   title = {Build Your {{Apache Iceberg}} Lakehouse with {{BigLake}}},
   author = {{Google LLC}},
@@ -141,6 +187,14 @@
   author = {{Grand View Research}},
   date = {2024},
   url = {https://www.grandviewresearch.com/industry-analysis/data-lakehouse-market-report}
+}
+
+@online{greggUSEMethod2017,
+  title = {The {{USE Method}}},
+  author = {Gregg, Brendan},
+  date = {2017-08-24},
+  url = {https://www.brendangregg.com/usemethod.html},
+  urldate = {2026-05-01}
 }
 
 @online{hughesApacheIcebergArchitectural2025,
@@ -177,6 +231,14 @@
   abstract = {Lakehouse storage systems that implement ACID transactions and other management features over data lake storage, such as Delta Lake, Apache Hudi and Apache Iceberg, have rapidly grown in popularity, replacing traditional data lakes at many organizations. These open storage systems with rich management features promise to simplify management of large datasets, accelerate SQL workloads, and offer fast, direct file access for other workloads, such as machine learning. However, the research community has not explored the tradeoffs in designing lakehouse systems in detail. In this paper, we analyze the designs of the three most popular lakehouse storage systems—Delta Lake, Hudi and Iceberg—and compare their performance and features among varying axes based on these designs. We also release a simple benchmark, LHBench, that researchers can use to compare other designs. LHBench is available at https://github.com/lhbench/lhbench.},
   langid = {english},
   file = {C\:\\Users\\thien\\Zotero\\storage\\ASZZWSNK\\Jain et al. - 2023 - Analyzing and Comparing Lakehouse Storage Systems.pdf;C\:\\Users\\thien\\Zotero\\storage\\F8FQ42MZ\\p92-jain-slides.pdf}
+}
+
+@online{kafkaKafkaIntroduction2026,
+  title = {Kafka {{Introduction}}},
+  author = {{Kafka}},
+  date = {2026},
+  url = {https://kafka.apache.org/41/getting-started/introduction/},
+  urldate = {2026-05-01}
 }
 
 @online{kudinkinAddedSupportHudi2023,
@@ -274,6 +336,14 @@
   date = {2025},
   url = {https://learn.microsoft.com/vi-vn/fabric/onelake/onelake-overview},
   urldate = {2025-12-29}
+}
+
+@online{minioS3CompatibleStorage2026,
+  title = {S3 {{Compatible Storage}}},
+  author = {{MinIO}},
+  date = {2026},
+  url = {https://www.min.io/product/aistor/s3-compatibility},
+  urldate = {2016-05-01}
 }
 
 @report{reinselDigitizationWorld2020,

@@ -15,36 +15,39 @@ Beyond the challenge of unstructured data, the velocity of data creation is also
 % Summary of motivation
 Acknowledging the converging trends of increasing demand for real-time analytics and the growing adoption of on-premises data lakehouse deployments, this thesis is motivated to investigate data lakehouse technology, with a particular focus on on-premises deployment and real-time data processing capabilities. The specific research objectives derived from this motivation are presented in the following section.
 
-\section{Objectives and Research Questions}
-\textbf{TO BE ADJUSTED!!!}
+\section{Objectives}
 
-\textbf{Mention the research gap/research challenges here => Contributions e. g., prior studies/researches that focus on ..., this research ...???}
+As discussed in Chapter \ref{chapter:related_works} (\nameref{chapter:related_works}), a significant gap exists in the empirical understanding of open table formats under continuous, micro-batch ingestion. Existing benchmarks predominantly focus on static batch performance or utilize out-of-the-box configurations that fail to reflect the operational reality of production streaming. Consequently, the critical trade-offs between ingestion latency, resource efficiency and long-term storage stability, particularly regarding the "Small File Problem", remain under-explored.
 
-The primary objective of this thesis is to design, implement and evaluate a reproducible streaming benchmark for open table formats in an on-premises data lakehouse environment. The work focuses on three open table formats Apache Hudi, Delta Lake and Apache Iceberg, which form the foundation of modern lakehouse architectures. To achieve this goal, a prototype on-premises streaming data lakehouse is constructed, leveraging Apache Kafka and Spark Structured Streaming to simulate a real-world setup for modern real-time applications such as IoT platforms and financial systems. To be more precise about the key aspects conducted in the comparative benchmark, the following research questions can be formulated to guide the investigation:
+The primary objective of this thesis is to address these limitations by designing, implementing and evaluating a reproducible streaming benchmark for open table formats in an on-premises environment. The study focuses on the three industry-standard formats: Apache Hudi, Delta Lake, and Apache Iceberg. To achieve this, a prototype data lakehouse is constructed leveraging Apache Kafka and Spark Structured Streaming, simulating a high-velocity workload typical of modern IoT, e-commerce or financial platforms. To precisely quantify the performance characteristics of each format, this study aims to investigate the following key performance indicators:
 
 \begin{itemize}
-    \item \textbf{Ingestion Throughput \& Latency:} How do the lakehouse formats compare regarding raw ingestion performance? Specifically, what are the achievable rows per second (\textit{Throughput}) and how much time elapses before the data becomes visible to readers (\textit{Data Visibility Latency})?
+    \item \textbf{Ingestion Throughput \& Latency:} 
+    To quantify the speed limit and responsiveness of each format. This objective involves measuring the peak rows per second (Throughput) achievable under saturation and the end-to-end time between event arrival and query availability (Latency).
   
-    \item \textbf{System Stability \& Consumer Lag:} Can the formats sustain the input rate over an extended period, or does the system eventually fall behind? This is measured by \textit{Consumer Lag}, which serves as a key indicator of whether the storage layer can keep pace with the streaming source.
+    \item \textbf{System Stability \& Saturation:} 
+    To evaluate whether the formats can sustain a fixed input rate in a long run without collapsing under metadata overhead. This is assessed by monitoring Kafka Consumer Lag and Out-of-Memory exceptions occurring during the ingestion process.
     
-    \item \textbf{Performance Degradation:} What is the observed \textit{Degradation Rate} of the pipeline as the stream persists? Specifically, how significantly does performance drop as "small files" accumulate and at what point does the metadata overhead become a bottleneck?
+    \item \textbf{Performance Degradation:} 
+    To determine the long-term sustainability of the system. The objective is to calculate the Stability Degradation Rate to observe how significantly performance decays as the table history grows, which will be defined later in Chapter \ref{chapter:methodology} (\nameref{chapter:methodology}).
     
-    \item \textbf{Storage Efficiency:} How efficient is each format regarding on-disk footprint? This question investigates the \textit{Storage Efficiency} by measuring the ratio of metadata overhead (e.g., transaction logs, manifest files) relative to the actual data size.
+    \item \textbf{Resource \& Storage Efficiency:} 
+    To analyze the computational cost of during ingestion process. This objective compares the resource utilization (CPU and Memory) and storage overhead among the different table formats.
 \end{itemize}
 
 \section{Thesis Structure}
-\textbf{TO BE ADJUSTED!!!}
+\label{sec:thesis_structure}
 
-Apart from the introduction, this thesis is structured into five main chapters:
+Apart from the introduction, this thesis is structured into five main chapters, following a logical progression from theoretical foundations to empirical analysis:
 
-\textbf{Chapter \ref{chapter:theories} (\nameref{chapter:theories})} establishes the theoretical foundation of the study. It traces the evolution of data management from traditional Data Warehouses and Data Lakes to the modern Data Lakehouse. Furthermore, it provides a detailed technical examination of open table formats Delta Lake, Apache Hudi and Apache Iceberg and introduces the core technologies applied in the prototype.
+\textbf{Chapter \ref{chapter:theories} (\nameref{chapter:theories})} establishes the theoretical foundation of the study. It traces the architectural evolution from traditional Data Warehouses and Data Lakes to the modern Data Lakehouse paradigm, highlighting the specific advantages of this unified approach. Furthermore, the chapter provides a deep technical examination of the internal architectures of Delta Lake, Apache Hudi and Apache Iceberg - the core technologies of the lakehouse, especially their strategies for mitigating the "Small File Problem" during high-frequency streaming ingestion.
 
-\textbf{Chapter \ref{chapter:related_works} (\nameref{chapter:related_works})} reviews the current landscape of research and benchmarking. It provides an overview of existing benchmarks and comparative studies and explicitly identifies the research gaps regarding on-premises streaming stability that this thesis aims to address.
+\textbf{Chapter \ref{chapter:related_works} (\nameref{chapter:related_works})} contextualizes the study within the current research landscape. It reviews existing industry benchmarks and academic studies, explicitly identifying the gap regarding streaming scenario that this thesis aims to address.
 
-\textbf{Chapter 4 (Methodology)} defines the research design and methodological approach. It outlines the experimental strategy used to investigate the research questions, describes the specific benchmark scenarios and justifies the selection of the evaluation criteria and metrics.
+\textbf{Chapter \ref{chapter:methodology} (\nameref{chapter:methodology})} defines the research design and methodological approach. It outlines the experimental strategy, defines the formal metrics for evaluation and experimental scenarios to measure these metrics.
 
-\textbf{Chapter 5 (Implementation)} details the technical realization of the benchmarking prototype. This chapter covers the setup and configuration of the deployed technologies and the end-to-end implementation of the streaming data pipeline.
+\textbf{Chapter \ref{chapter:implementation} (\nameref{chapter:implementation})} details the technical realization of the benchmarking prototype. This chapter covers the hardware specifications, the software stack configuration and the implementation of experimental scenarios.
 
-\textbf{Chapter 6 (Evaluation and Results)} presents the empirical findings of the study. It offers a comparative analysis of Apache Hudi, Delta Lake and Apache Iceberg based on the measured results and discusses these findings directly in the context of the formulated research questions.
+\textbf{Chapter \ref{chapter:analysis} (\nameref{chapter:analysis})} presents the empirical findings of the study. It offers a comparative analysis of Apache Hudi, Apache Iceberg and Delta Lake, discussing the results based on inherent characteristics of each table format. The findings are synthesized to directly answer the formulated research questions regarding latency, stability and efficiency.
 
-\textbf{Chapter 7 (Conclusion and Outlook)} concludes the thesis by summarizing the key insights and contributions. It discusses the limitations of the study and provides actionable recommendations for practitioners, along with suggestions for future research directions.
+\textbf{Chapter \ref{chapter:conclusion} (\nameref{chapter:conclusion})} concludes the thesis by summarizing the key insights and contributions. It discusses the limitations of the experimental setup and provides suggestions for future research directions.
