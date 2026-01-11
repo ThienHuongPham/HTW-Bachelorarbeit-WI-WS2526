@@ -1,0 +1,52 @@
+# Source: 
+# https://hub.docker.com/r/apache/kafka
+# https://medium.com/@darshak.kachchhi/setting-up-a-kafka-cluster-using-docker-compose-a-step-by-step-guide-a1ee5972b122
+
+services:
+  kafka-broker:
+    image: apache/kafka:latest
+    container_name: broker
+    ports:
+      - 9092:9092
+    environment:
+      # ***: Kraft mode settings
+      KAFKA_NODE_ID: 1 # *** A unique integer id
+      KAFKA_PROCESS_ROLES: broker,controller # *** Each server acts as broker/controller or both
+
+      # ALIAS://[IP_ADDRESS]:PORT
+      # Tells Kafka to listen on the different network ports
+      # Here IP_ADDRESS is empty (0.0.0.0) => listen on all interfaces
+      # PLAINTEXT - clients outside Docker network (host machine)
+      # INTERNAL - clients inside Docker network (Kafka UI/other brokers)
+      # CONTROLLER - is used internally by controller quorum
+      KAFKA_LISTENERS: PLAINTEXT://:9092,INTERNAL://:29092,CONTROLLER://:9093
+
+      # <ALIAS>://<HOSTNAME_OR_IP_ADDRESS>:<PORT>
+      # The address and port clients should actually use to connect to the broker
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka-broker:29092
+
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+
+      # <nodeId>@<host>:<port>
+      # Group of controllers called metadata quorum to manage the cluster 
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false" # Prevents Kafka from auto creating not existing topics
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3 # default number of partitions when creating topics (can be overwritten)
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-cluster-ui
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: thesis-cluster # label to cluster in the UI sidebar
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-broker:29092
+    depends_on:
+      - kafka-broker

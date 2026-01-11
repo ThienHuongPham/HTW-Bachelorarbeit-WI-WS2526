@@ -2,3 +2,4 @@ pyspark == 3.5.7
 ipykernel
 minio
 pandas
+confluent-kafka

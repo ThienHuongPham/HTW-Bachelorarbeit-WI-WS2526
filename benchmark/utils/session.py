@@ -1,26 +1,6 @@
 import pyspark
 from minio import Minio
-
-# --- INFRASTRUCTURE CONFIG ---
-MINIO_ENDPOINT = "localhost:9000"
-ACCESS_KEY = "minioadmin"
-SECRET_KEY = "minioadmin"
-
-# --- SPARK DEPENDENCIES ---
-HADOOP_VERSION = "3.3.1"
-SPARK_VERSION = "3.5"
-SCALA_VERSION = "2.12" 
-HUDI_VERSION = "1.0.2"
-DELTA_VERSION = "3.3.2"
-ICEBERG_VERSION = "1.9.1"
-# https://mvnrepository.com/artifact/org.apache.hadoop/hadoop-aws/3.4.2
-HADOOP_AWS_JAR_PATH = f"org.apache.hadoop:hadoop-aws:{HADOOP_VERSION}" # to talk to s3
-# https://mvnrepository.com/artifact/io.delta/delta-spark_2.12/3.3.2
-DELTA_JAR_PATH = f"io.delta:delta-spark_{SCALA_VERSION}:{DELTA_VERSION}"
-# https://mvnrepository.com/artifact/org.apache.hudi/hudi-spark3.5-bundle_2.12/1.0.2
-HUDI_JAR_PATH = f"org.apache.hudi:hudi-spark{SPARK_VERSION}-bundle_{SCALA_VERSION}:{HUDI_VERSION}"
-# https://mvnrepository.com/artifact/org.apache.iceberg/iceberg-spark-runtime-3.5_2.12/1.9.1
-ICEBERG_JAR_PATH = f"org.apache.iceberg:iceberg-spark-runtime-{SPARK_VERSION}_{SCALA_VERSION}:{ICEBERG_VERSION}"
+from .settings import settings
 
 
 def create_minio_bucket(bucket_name: str):
@@ -28,9 +8,9 @@ def create_minio_bucket(bucket_name: str):
     Creates the specified bucket in MinIO if it does not already exist.
     """
     client = Minio(
-        MINIO_ENDPOINT,
-        access_key=ACCESS_KEY,
-        secret_key=SECRET_KEY,
+        settings.MINIO_ENDPOINT,
+        access_key=settings.ACCESS_KEY,
+        secret_key=settings.SECRET_KEY,
         secure=False
     )
     if not client.bucket_exists(bucket_name):
@@ -45,9 +25,9 @@ def delete_minio_bucket(bucket_name: str):
     Deletes the specified bucket in MinIO along with all its objects.
     """
     client = Minio(
-        MINIO_ENDPOINT,
-        access_key=ACCESS_KEY,
-        secret_key=SECRET_KEY,
+        settings.MINIO_ENDPOINT,
+        access_key=settings.ACCESS_KEY,
+        secret_key=settings.SECRET_KEY,
         secure=False
     )
     if client.bucket_exists(bucket_name):
@@ -69,13 +49,19 @@ def get_spark_session(
     """    
     return (
         pyspark.sql.SparkSession.builder
+        .master("local[*]")
         .appName(app_name)
         # 1. Load Dependencies
-        .config("spark.jars.packages", f"{HADOOP_AWS_JAR_PATH},{DELTA_JAR_PATH},{HUDI_JAR_PATH},{ICEBERG_JAR_PATH}") 
+        .config("spark.jars.packages", 
+                f"{settings.HADOOP_AWS_JAR_PATH},"
+                f"{settings.DELTA_JAR_PATH},"
+                f"{settings.HUDI_JAR_PATH},"
+                f"{settings.ICEBERG_JAR_PATH},"
+                f"{settings.SPARK_KAFKA_JAR_PATH}") 
         # 2. S3/MinIO Connection
-        .config("spark.hadoop.fs.s3a.endpoint", MINIO_ENDPOINT) # https://blog.min.io/streaming-data-lakes-hudi-minio/
-        .config("spark.hadoop.fs.s3a.access.key", ACCESS_KEY)
-        .config("spark.hadoop.fs.s3a.secret.key", SECRET_KEY)
+        .config("spark.hadoop.fs.s3a.endpoint", settings.MINIO_ENDPOINT) # https://blog.min.io/streaming-data-lakes-hudi-minio/
+        .config("spark.hadoop.fs.s3a.access.key", settings.ACCESS_KEY)
+        .config("spark.hadoop.fs.s3a.secret.key", settings.SECRET_KEY)
         .config("spark.hadoop.fs.s3a.path.style.access", "true")
         .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
         .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
