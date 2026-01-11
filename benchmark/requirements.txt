@@ -1,4 +1,4 @@
-pyspark == 3.4.0 
+pyspark == 3.5.7
 ipykernel
 minio
 pandas

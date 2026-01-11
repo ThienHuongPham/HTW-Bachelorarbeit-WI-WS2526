@@ -3,3 +3,6 @@ latex/.texbuild/*
 .venv/
 tpcds-kit/
 data/
+__pycache__/
+metastore_db/
+derby.log
