@@ -2,7 +2,8 @@ latex/.texbuild/*
 !latex/.texbuild/thesis.pdf
 .venv/
 tpcds-kit/
-benchmark/data/raw/
+data/
 __pycache__/
 metastore_db/
+spark-warehouse/
 derby.log

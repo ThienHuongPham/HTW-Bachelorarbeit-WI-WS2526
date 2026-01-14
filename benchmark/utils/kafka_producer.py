@@ -18,8 +18,31 @@ def parse_web_sales_line(line: str) -> dict:
         return None
     record = {}
     for i, col in enumerate(WEB_SALES_COLS):
-        val = parts[i]
-        record[col] = val
+        raw = parts[i]
+        # Empty field
+        if raw == "" or raw is None:
+            record[col] = None
+            continue
+        # If already numeric, keep it
+        if isinstance(raw, (int, float)):
+            record[col] = raw
+            continue
+        # Ensure string
+        raw = str(raw).strip()
+        # Try int
+        try:
+            record[col] = int(raw)
+            continue
+        except ValueError:
+            pass
+        # Try float
+        try:
+            record[col] = float(raw)
+            continue
+        except ValueError:
+            pass
+        # Fallback to string
+        record[col] = raw
     return record
 
 
@@ -63,7 +86,7 @@ def produce_web_sales_file(input_path: Path, count: int, topic: str, bootstrap: 
             producer.produce(
                 topic=topic, 
                 value=json.dumps(rec), 
-                key=rec["ws_order_number"],
+                key=str(rec["ws_order_number"]),
                 callback=delivery_callback,
             )
             sent += 1
