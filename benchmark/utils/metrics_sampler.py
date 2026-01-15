@@ -1,4 +1,5 @@
 import csv
+import json
 import time
 import threading
 import psutil
@@ -12,7 +13,7 @@ class MetricsSampler:
         self._thread = None
 
     def start(self):
-        self.output_path.parent.mkdir(parents=True, exist_ok=True)
+        self.output_path.mkdir(parents=True, exist_ok=True)
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
@@ -22,8 +23,10 @@ class MetricsSampler:
             self._thread.join()
 
     def _run(self):
+        self.output_path.mkdir(parents=True, exist_ok=True)
         proc = psutil.Process()
-        with self.output_path.open('w', newline='') as f:
+        write_path = self.output_path / "metrics.csv"
+        with write_path.open('w', newline='') as f:
             writer = csv.writer(f)
             writer.writerow(["ts", "cpu_percent", "mem_percent", "rss_bytes"])
             # Prime the CPU percent measurement
@@ -36,3 +39,9 @@ class MetricsSampler:
                 writer.writerow([ts, cpu, mem, rss])
                 f.flush()
                 time.sleep(self.interval)
+
+    def write_run_summary(self, summary: dict):
+        write_path = self.output_path / "summary.json"
+        write_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(write_path, "w") as f:
+            json.dump(summary, f, indent=2)
