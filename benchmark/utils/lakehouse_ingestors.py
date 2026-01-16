@@ -1,4 +1,6 @@
 from abc import ABC, abstractmethod
+
+from pandas import options
 from utils.minio_helper import get_minio_client
 from typing import Literal
 
@@ -12,11 +14,12 @@ from typing import Literal
 class LakehouseIngestor(ABC):
     """Abstract Base Class for Benchmarking Ingestion."""
     
-    def __init__(self, spark, config, schema, bucket_name):
+    def __init__(self, spark, config, schema, bucket_name, optimized: bool = False):
         self.spark = spark
         self.config = config
         self.schema = schema
         self.bucket_name = bucket_name
+        self.optimized = optimized
         self.format_name = None
         self.table_path = None
         self.checkpoint_path = None
@@ -112,8 +115,8 @@ class LakehouseIngestor(ABC):
 # --- IMPLEMENTATIONS ---
 
 class DeltaIngestor(LakehouseIngestor):
-    def __init__(self, spark, config, schema, bucket_name):
-        super().__init__(spark, config, schema, bucket_name)
+    def __init__(self, spark, config, schema, bucket_name, optimized=False):
+        super().__init__(spark, config, schema, bucket_name, optimized)
         self.format_name = "delta"
         self.table_path = f"s3a://{bucket_name}/delta/web_sales"
         self.checkpoint_path = f"s3a://{bucket_name}/checkpoint/delta"
@@ -121,27 +124,48 @@ class DeltaIngestor(LakehouseIngestor):
     def initialize_table(self):
         (self.spark.createDataFrame([], self.schema)
          .write.format("delta").mode("overwrite").save(self.table_path))
+        
+        if self.optimized:
+            # https://docs.delta.io/delta-deletion-vectors/
+            self.spark.sql(f"ALTER TABLE delta.`{self.table_path}` SET TBLPROPERTIES ('delta.enableDeletionVectors' = 'true')")
     
     def read_table_df(self):
         return self.spark.read.format("delta").load(self.table_path)
 
     def get_streaming_options(self):
-        return {
-            # "mergeSchema": "true",
-            # "spark.databricks.delta.optimizeWrite.enabled": "false",
-            # "spark.databricks.delta.autoCompact.enabled": "false"
-        }
+        options = {}
+        if self.optimized:
+            # https://delta.io/blog/delta-lake-optimize/
+            options["spark.databricks.delta.optimizeWrite.enabled"] = "true"
+            options["spark.databricks.delta.autoCompact.enabled"] = "true"
+        return options
+    
+    def upsert_sql(self):
+        def _upsert(batch_df, batch_id):
+            view_name = f"staging_delta_{batch_id}"
+
+            # IMPORTANT: create GLOBAL temp view
+            batch_df.createOrReplaceGlobalTempView(view_name)
+
+            self.spark.sql(f"""
+            MERGE INTO delta.`{self.table_path}` t
+            USING global_temp.{view_name} s
+            ON t.ws_item_sk = s.ws_item_sk AND t.ws_order_number = s.ws_order_number
+            WHEN MATCHED THEN UPDATE SET *
+            WHEN NOT MATCHED THEN INSERT *
+            """)
+        return _upsert
 
 class HudiIngestor(LakehouseIngestor):
-    def __init__(self, spark, config, schema, bucket_name):
-        super().__init__(spark, config, schema, bucket_name)
+    def __init__(self, spark, config, schema, bucket_name, optimized=False):
+        super().__init__(spark, config, schema, bucket_name, optimized)
         self.format_name = "hudi"
         self.table_path = f"s3a://{bucket_name}/hudi/web_sales"
         self.checkpoint_path = f"s3a://{bucket_name}/checkpoint/hudi"
         self.table_name = "hudi_web_sales"
 
     def initialize_table(self):
-        hudi_init_opts = self.get_writer_options()
+        hudi_init_opts = self.get_streaming_options()
         (self.spark.createDataFrame([], self.schema)
          .write.format("hudi")
          .options(**hudi_init_opts)
@@ -150,24 +174,24 @@ class HudiIngestor(LakehouseIngestor):
     def read_table_df(self):
         return self.spark.read.format("hudi").load(self.table_path)
 
-    def get_writer_options(self):
-        return {
-            "hoodie.table.name": self.table_name,
-            "hoodie.datasource.write.recordkey.field": "ws_item_sk",
-            "hoodie.datasource.write.operation": "insert",
-            "hoodie.datasource.write.table.type": "COPY_ON_WRITE"
-        }
-    
     def get_streaming_options(self):
-        return {
+        options = {
             "hoodie.table.name": self.table_name,
-            "hoodie.datasource.write.recordkey.field": "ws_item_sk",
-            "hoodie.datasource.write.operation": "insert",
+            "hoodie.datasource.write.recordkey.field": "ws_item_sk, ws_order_number",
         }
+        if self.optimized:
+            options["hoodie.datasource.write.table.type"] = "MERGE_ON_READ"
+            options["hoodie.compact.inline"] = "true" 
+            options["hoodie.compact.inline.max.delta.commits"] = "4"
+            options["hoodie.parquet.small.file.limit"] = "104857600" # 100 MB
+            options["hoodie.parquet.max.file.size"] = "125829120" # 120 MB
+        else:
+            options["hoodie.datasource.write.table.type"] = "COPY_ON_WRITE"
+        return options
     
 class IcebergIngestor(LakehouseIngestor):
-    def __init__(self, spark, config, schema, bucket_name):
-        super().__init__(spark, config, schema, bucket_name)
+    def __init__(self, spark, config, schema, bucket_name, optimized=False):
+        super().__init__(spark, config, schema, bucket_name, optimized)
         self.format_name = "iceberg"
         self.table_path = "my_iceberg_cat.iceberg_schema.web_sales" 
         self.checkpoint_path = f"s3a://{bucket_name}/checkpoint/iceberg"
@@ -181,12 +205,41 @@ class IcebergIngestor(LakehouseIngestor):
          .writeTo(self.table_path)
          .using("iceberg")
          .create())
+        
+        if self.optimized:
+            # https://iceberg.apache.org/docs/latest/configuration/#write-properties
+            # https://estuary.dev/blog/apache-iceberg-cow-vs-mor/
+            self.spark.sql(f"""
+                ALTER TABLE {self.table_path} SET TBLPROPERTIES (
+                    'format-version' = '2',
+                    'write.delete.mode' = 'merge-on-read',
+                    'write.update.mode' = 'merge-on-read',
+                    'write.merge.mode'  = 'merge-on-read'
+                )
+            """)
     
     def read_table_df(self):
         return self.spark.read.format("iceberg").load(self.table_path)
 
     def get_streaming_options(self):
-        return {
-            # "fanout-enabled": "true",
-            # "write.distribution-mode": "none"
-        }
+        options = {}
+        if self.optimized:
+            options["fanout-enabled"] = "true"
+            options["write.distribution-mode"] = "none"
+
+        return options
+
+    def upsert_sql(self):
+        def _upsert(batch_df, batch_id):
+            view_name = f"staging_iceberg_{batch_id}"
+
+            batch_df.createOrReplaceGlobalTempView(view_name)
+
+            self.spark.sql(f"""
+            MERGE INTO {self.table_path} t
+            USING global_temp.{view_name} s
+            ON t.ws_item_sk = s.ws_item_sk AND t.ws_order_number = s.ws_order_number
+            WHEN MATCHED THEN UPDATE SET *
+            WHEN NOT MATCHED THEN INSERT *
+            """)
+        return _upsert

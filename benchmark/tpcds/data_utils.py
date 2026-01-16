@@ -40,7 +40,7 @@ WEB_SALES_SCHEMA = StructType([
     StructField("ws_ship_mode_sk", IntegerType(), True),
     StructField("ws_warehouse_sk", IntegerType(), True),
     StructField("ws_promo_sk", IntegerType(), True),
-    StructField("ws_order_number", IntegerType(), True),
+    StructField("ws_order_number", IntegerType(), False),
     StructField("ws_quantity", IntegerType(), True),
     StructField("ws_wholesale_cost", DecimalType(7,2), True),
     StructField("ws_list_price", DecimalType(7,2), True),

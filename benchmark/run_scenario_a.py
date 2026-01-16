@@ -20,31 +20,35 @@ from pyspark.sql.functions import from_json, col
 from datetime import datetime
 
 from utils.settings import settings
-from utils.minio_helper import create_minio_bucket
+from utils.minio_helper import create_minio_bucket, delete_minio_bucket
 from utils.spark_helper import get_spark_session
 from utils.lakehouse_ingestors import DeltaIngestor, HudiIngestor, IcebergIngestor
 from utils.metrics_sampler import MetricsSampler
 from utils.kafka_producer import WebSalesKafkaProducer
 from tpcds.data_utils import WEB_SALES_SCHEMA, generate_tpcds_data
 
+from pyspark.sql.types import StructType, StructField, DoubleType
+
 CURRENT_TIME = datetime.now().strftime("%d-%m_%H-%M")
 
-def orchestrate(format_name: str, count: int, scale: int):
+
+def orchestrate(format_name: str, count: int, scale: int, workload: str, optimized: bool):
     bucket_name = "scenario-a"
     kafka_topic = "web_sales_topic_A"
 
-    # 1) Ensure bucket exists
-    print("--- Ensuring MinIO bucket ---")
+    # 1) Recreate MinIO bucket
+    print("--- Recreating MinIO bucket ---")
+    delete_minio_bucket(bucket_name)
     create_minio_bucket(bucket_name)
 
     # 2) Ensure web_sales raw file exists or generate it
-    print("--- Ensuring TPC-DS raw data ---")
-    generate_tpcds_data(table="web_sales", scale=scale)
+    # print("--- Ensuring TPC-DS raw data ---")
+    # generate_tpcds_data(table="web_sales", scale=scale)
 
     # 3) Preload Kafka with N records
-    print(f"--- Preloading Kafka with {count} records ---")
-    producer = WebSalesKafkaProducer(bootstrap_servers=settings.KAFKA_BOOTSTRAP, topic=kafka_topic)
-    producer.produce_from_file(input_path=Path("data/raw/web_sales.dat"), count=count)
+    # print(f"--- Preloading Kafka with {count} records ---")
+    # producer = WebSalesKafkaProducer(bootstrap_servers=settings.KAFKA_BOOTSTRAP, topic=kafka_topic)
+    # producer.produce_from_file(input_path=Path("data/raw/web_sales.dat"), count=count)
 
     # 4) Start Spark
     print("--- Initializing Spark Session ---")
@@ -55,11 +59,11 @@ def orchestrate(format_name: str, count: int, scale: int):
 
     # 5) Choose ingestor and initialize empty table
     if format_name == "delta":
-        ingestor = DeltaIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name)
+        ingestor = DeltaIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name, optimized=optimized)
     elif format_name == "hudi":
-        ingestor = HudiIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name)
+        ingestor = HudiIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name, optimized=optimized)
     elif format_name == "iceberg":
-        ingestor = IcebergIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name)
+        ingestor = IcebergIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name, optimized=optimized)
     else:
         raise ValueError("format must be one of: delta, hudi, iceberg")
 
@@ -82,20 +86,48 @@ def orchestrate(format_name: str, count: int, scale: int):
 
     # 7) Run ingestion with metrics sampling
     print("--- Starting ingestion (Trigger.AvailableNow) ---")
-    output_path=Path(f"data/metrics/Scenario_A/{CURRENT_TIME}_{format_name}/")
+    output_path=Path(f"data/metrics/Scenario_A/{format_name}_{optimized}_{workload}_{CURRENT_TIME}/")
     sampler = MetricsSampler(output_path=output_path, interval=1.0)
     sampler.start()
     start_time = time.time()
     print(f"--- STARTING STRESS TEST: {ingestor.format_name.upper()} ---")
-    query = (
-        parsed_stream.writeStream
-        .format(ingestor.format_name)
-        .options(**ingestor.get_streaming_options())
-        .option("checkpointLocation", ingestor.checkpoint_path)
-        .trigger(availableNow=True) # Process all Kafka data then stop
-        .start(ingestor.table_path)
-    )
+    write_options = ingestor.get_streaming_options()
+    if workload == "insert":
+        print(f"--- INSERT workload ({format_name}) ---")
+        if format_name == "hudi":
+            write_options["hoodie.datasource.write.operation"] = "insert"
+
+        query = (
+            parsed_stream.writeStream
+            .format(ingestor.format_name)
+            .options(**write_options)
+            .option("checkpointLocation", ingestor.checkpoint_path)
+            .trigger(availableNow=True)
+            .start(ingestor.table_path)
+        )
+    elif workload == "upsert":
+        if format_name == "hudi":
+            write_options["hoodie.datasource.write.operation"] = "upsert"
+
+            query = (
+                parsed_stream.writeStream
+                .format("hudi")
+                .options(**write_options)
+                .option("checkpointLocation", ingestor.checkpoint_path)
+                .trigger(availableNow=True)
+                .start(ingestor.table_path)
+            )
+        else: # iceberg and delta
+            query = (
+                parsed_stream.writeStream
+                .foreachBatch(ingestor.upsert_sql())
+                .option("checkpointLocation", ingestor.checkpoint_path)
+                .trigger(availableNow=True)
+                .start()
+            )
+
     error_msg = None
+
     try:
         query.awaitTermination()
     except Exception as e:
@@ -142,7 +174,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run Scenario A")
     parser.add_argument("--format", type=str, required=True, choices=["delta", "hudi", "iceberg"]) 
     parser.add_argument("--count", type=int, default=1_000_000, help="Records to preload into Kafka")
-    parser.add_argument("--scale", type=int, default=10, help="TPC-DS scale for generation if raw missing")
+    parser.add_argument("--scale", type=int, default=5, help="TPC-DS scale for generation if raw missing")
+    parser.add_argument("--workload", type=str, default="insert", choices=["insert", "upsert"])
+    parser.add_argument("--optimized", type=int, default=0, choices=[0, 1],
+                        help="0 = out-of-the-box, 1 = tuned/MOR")
     args = parser.parse_args()
 
-    orchestrate(args.format, args.count, args.scale)
+    orchestrate(args.format, args.count, args.scale, args.workload, bool(args.optimized))
