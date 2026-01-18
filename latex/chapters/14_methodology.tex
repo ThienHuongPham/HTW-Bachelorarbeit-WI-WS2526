@@ -2,9 +2,6 @@
 \chapter{Methodology}
 \label{chapter:methodology}
 
-% Process (with optimizations approaches - MOR?)
-% Both INSERTS and UPSERTS function??
-
 \section{Experimental Architecture}
 To empirically evaluate the ingestion performance and stability of open table formats under continuous streaming loads, the following modular data lakehouse architecture is designed. As illustrated in Figure \ref{fig:lakehouse_components}, the experimental setup is decoupled into distinct logical layers: \textit{Data Generation Layer}, \textit{Stream Processing Layer} and \textit{Storage Layer}. Furthermore, this physical architecture can also map directly to the abstract layers of a Data Lakehouse comprising Storage, File Format, Table Format, Catalog, and Compute as depicted in Figure \ref{fig:lakehouse_layers}.
 \begin{figure}[H]
@@ -14,22 +11,27 @@ To empirically evaluate the ingestion performance and stability of open table fo
     \label{fig:lakehouse_components}
 \end{figure}
 
-The workflow begins at the \textit{Data Generation Layer}, where a custom \textbf{Synthetic Data Generator} continuously produces \textbf{TPC-DS} \textit{web\_sales} transaction events. Unlike traditional batch benchmarks that bulk-load static files, this simulator serializes each table row into a \acs{JSON} payload and publishes it to \textbf{Apache Kafka} via a deterministic routine (e.g., every 10 seconds). While TPC-DS is traditionally a query performance benchmark, its utilization in this ingestion-focused study is justified by two primary factors: reproducibility and schema realism. First, to ensure comparability with prior studies (Chapter \ref{chapter:related_works}), utilizing a standard schema avoids the bias of custom random datasets. With identical parameters, exact same dataset is generated to ensure the reproducibility and eliminating data variance as a potential source of error \cite{transactionprocessingperformancecouncilTPCBENCHMARKDS2024}. Second, the \textit{web\_sales} fact table effectively simulates a real-world scenario in e-commerce stream. By streaming line items as individual events, the experiment replicates the operational reality of modern retail architectures where transaction logs are captured in real-time as from a web platform. (See Appendix \ref{sec:web_sales} for the detailed table schema). Apart from that, Apache Kafka is utilized as the intermediate message bus, which allows for the isolation of the system's ingestion performance independent of the source's speed \cite{kafkaKafkaIntroduction2026}.
+The workflow begins at the \textit{Data Generation Layer}, where \textbf{Apache Kafka} serves as the primary event source. Unlike traditional batch benchmarks that bulk-load static files, this producer serializes rows from \textbf{TPC-DS} \textit{web\_sales} table into a \acs{JSON} payload and publishes at a constant, deterministic rate (e.g., 10,000 records/second). While TPC-DS is traditionally a query performance benchmark, its utilization in this ingestion-focused study is justified by two primary factors: reproducibility and schema realism. First, to ensure comparability with prior studies (Chapter \ref{chapter:related_works}), utilizing a standard schema avoids the bias of custom random datasets. With identical parameters, exact same dataset is generated to ensure the reproducibility and eliminating data variance as a potential source of error \cite{transactionprocessingperformancecouncilTPCBENCHMARKDS2024}. Second, the \textit{web\_sales} fact table effectively simulates a real-world scenario in e-commerce stream. By streaming line items as individual events, the experiment replicates the operational reality of modern retail architectures where transaction logs are captured in real-time as from a web platform. (See Appendix \ref{sec:web_sales} for the detailed table schema). Apart from that, Apache Kafka is utilized as the intermediate message bus, which allows for the isolation of the system's ingestion performance independent of the source's speed \cite{kafkaKafkaIntroduction2026}.
 
-\textit{The Stream Processing Layer} is powered by \textbf{Apache Spark Structured Streaming}, which natively integrates with Kafka and supports all three target table formats - referred to what has been discussed in Chapter \ref{chapter:theories}. This engine executes the specific "Upsert" or "Insert" logic defined by the testing scenarios in Section \ref{sec:4.1_experimental_scenarios} to transform and commit data into the target table. To simulate a realistic enterprise environment, the architecture includes a \textbf{Hive Metastore} to serve as the persistent catalog (see Chapter \ref{chapter:implementation} for implementation details). Finally, the processed data is committed to the \textit{Storage Layer},  where the target table format \textbf{Apache Hudi, Delta Lake and Apache Iceberg} manages the underlying data files and metadata transactional logs. The experiments utilize \textbf{MinIO}, a open-source, S3-compatible object storage server deployed on-premise \cite{minioS3CompatibleStorage2026}. This setup simulates a realistic, fully-functional Lakehouse architecture while maintaining the strict variable isolation required for scientific benchmarking.
+\textit{The Stream Processing Layer} is powered by \textbf{Apache Spark Structured Streaming}, which natively integrates with Kafka and supports all three target table formats - referred to what has been discussed in Chapter \ref{chapter:theories}. This engine executes the specific "Upsert" or "Insert" logic defined by the testing scenarios in Section \ref{sec:4.1_experimental_scenarios} to transform and commit data into the target table. While a catalog is architecturally necessary for Iceberg (see Section \ref{sec:2.3.2_iceberg}), the architecture utilizes \textbf{Hadoop Catalog} for storing Iceberg's metadata directly as files in object storage under a designated warehouse path. In this configuration, no external metastore (e.g., Hive or Nessie) is required. In contrast, Delta Lake and Apache Hudi can be independent on a separate catalog layer in this setup, consequently, providing an \textit{s3a://} table path is sufficient for them. Moreover, a \textbf{Metric Sampler} connects to the environment to capture real-time telemetry. This component operates independently of the ingestion pipeline, polling the Spark query listener and system resources at fixed intervals 
+to record metrics without interfering with the write path.
+
+Finally, the processed data is committed to the \textit{Storage Layer},  where the target table format \textbf{Apache Hudi, Delta Lake and Apache Iceberg} manages the underlying data files and metadata transactional logs. The experiments utilize \textbf{MinIO}, a open-source, S3-compatible object storage server deployed on-premise \cite{minioS3CompatibleStorage2026}. This setup simulates a realistic, fully-functional lakehouse architecture while maintaining the strict variable isolation required for scientific benchmarking.
 
 When interpreting this architecture through the conceptual lens of Data Lakehouse layers (Figure \ref{fig:lakehouse_layers}), the architecture is defined as follows: 
 \begin{itemize} 
   \item \textbf{Storage Layer:} MinIO (S3-compatible Object Storage). 
   \item \textbf{File Format:} Apache Parquet (the underlying columnar format used by all three table formats). 
-  \item \textbf{Table Format:} Delta Lake, Apache Iceberg and Apache Hudi (\acs{COW} and \acs{MOR}).
-  \item \textbf{Catalog:} Hive Metastore
+  \item \textbf{Table Format:} Delta Lake, Apache Iceberg and Apache Hudi (configured for both COW and MOR strategies)
+  \item \textbf{Catalog:} Hadoop Catalog
   \item \textbf{Compute Engine:} Apache Spark Structured Streaming
 \end{itemize} 
 
-\section{Configuration Strategy}
+\section{Comparative Strategies}
 \label{sec:4.2_configuration_strategy}
-As discussed in Section \ref{sec:2.3.3_optimization_approaches}, modern table formats offer distinct mechanisms for optimizing data layout in streaming scenarios. These strategies generally fall into two categories: post-write maintenance (curative), where data is reorganized by separate background jobs, and ingestion-time optimization (preventive), where the writer attempts to optimize file layout synchronously during the stream. While LST-Bench employed a decoupled pipeline with separate data maintenance phases and optimization phases to explore the performance impact of curative approaches \cite{camacho-rodriguezLSTBenchBenchmarkingLogStructured2024}, this thesis simulates a continuous, constrained streaming environment. Implementing concurrent maintenance jobs in this setup introduces significant operational complexity and resource contention. Consequently, this study focuses exclusively on ingestion-time performance of table formats with implemented optimizations defined via configuration flags in comparison with 'out-of-the-box' default configuration. Detailed specifications regarding table configurations, software versions and hardware specifications are provided in Chapter \ref{chapter:implementation}.
+As discussed in Section \ref{sec:2.3.3_optimization_approaches}, modern table formats offer distinct mechanisms for optimizing data layout in streaming scenarios. These strategies generally fall into two categories: post-write maintenance (curative), where data is reorganized by separate background jobs, and ingestion-time optimization (preventive), where the writer attempts to optimize file layout synchronously during the stream. While LST-Bench employed a decoupled pipeline with separate data maintenance phases and optimization phases to explore the performance impact of curative approaches \cite{camacho-rodriguezLSTBenchBenchmarkingLogStructured2024}, this thesis simulates a continuous, constrained streaming environment. Implementing concurrent maintenance jobs in this setup introduces significant operational complexity and resource contention. Consequently, this study focuses exclusively on ingestion-time performance of table formats with implemented optimizations defined via configuration flags (MOR strategy) in comparison with 'out-of-the-box' default configuration (COW strategy). 
+
+In addition to comparing tuned versus default configurations, this work explicitly distinguishes between INSERT and UPSERT ingestion semantics. Insert is a strict addition operation designed solely to append new records to a dataset. The writer does not perform record-level lookups or reconciliation against existing data and therefore assumes that the data being written does not currently exist and typically triggers a conflict or error if a duplicate primary key is encountered. In contrast, upsert is a more resilient, conditional operation that automatically resolves these conflicts by checking for the existence of a unique identifier before writing. If the specific identifier is found within the table, the operation updates the existing row with the new values otherwise it inserts the data as a new record \cite{custerUpsertSQLWhat2023}. While both operations can be executed under Copy-on-Write and Merge-on-Read strategies, they impose different performance: insert operations favor high throughput, whereas upsert operations emphasize deduplication at the cost of additional computation and I/O \cite{neunhofferSurprisinglySlowUPSERT2019}. By evaluating both insert and upsert under default and optimized configurations, this thesis systematically compares how preventive, ingestion-time optimization mechanisms behave across Delta Lake, Apache Iceberg and Apache Hudi under distinct workload semantics. Detailed specifications regarding table configurations, software versions and hardware specifications are provided in Chapter \ref{chapter:implementation}.
 
 \section{Metric Selection Framework}
 
@@ -39,26 +41,25 @@ In order to systematically evaluate the ingestion performance and stability of d
   \item \textbf{End-to-End Latency (Latency):} The time difference between record creation in Kafka and availability for query in the table format. 
   \item \textbf{Ingestion Throughput (Traffic):} Measured in records per second (rps) and megabytes per second (MB/s), representing the system's processing rate. 
   \item \textbf{Error Rate (Errors):} The percentage of failed ingestion attempts over the total number of attempts, indicating reliability under load.
-  \item \textbf{CPU, Memory and Storage Usage (Utilization):} The average CPU load and the total disk space consumed by the table, including data files, transaction logs and metadata.
-  \item \textbf{Kafka Consumer Lag (Saturation):} The difference between the latest offset produced to the Kafka topic and the offset committed by the streaming application. Even if CPU and memory utilization are within limits, a growing consumer lag indicates that the table format's write operation is slower than the rate of incoming data, effectively saturating the ingestion pipeline.
+  \item \textbf{CPU, Memory and Storage Usage (Utilization):} The average CPU load, the total disk space consumed during the test, and storage utilization of the table, including data files, transaction logs and metadata.
+  \item \textbf{Kafka Consumer Lag (Saturation):} The delay between the production and consumption of messages in the Kafka topic \cite{confluentMonitorConsumerLag2026}. Even if CPU and memory utilization are within limits, a growing consumer lag indicates that the table format's write operation is slower than the rate of incoming data, effectively saturating the ingestion pipeline.
 \end{itemize}
 
 Beyond immediate processing performance, streaming architectures must be evaluated on their long-term sustainability and storage impact. To systematically quantify the stability of the ingestion process over time, this study adopts the Stability Degradation Rate ($S_{DR}$) metric from the LST-Bench framework \cite{camacho-rodriguezLSTBenchBenchmarkingLogStructured2024}. While the original framework defines $M$ as a generic performance indicator, this thesis specifically applies the metric to Ingestion Latency. The metric is calculated as follows:
 
 \begin{equation}
-  S_{DR} = \frac{1}{n} \sum_{i=1}^{n} \frac{M_i - M_{i-1}}{M_{i-1}}
+  S_{DR} = \frac{1}{n} \sum_{i=1}^{n} \frac{L_i - L_{i-1}}{L_{i-1}}
   \label{eq:stability_degradation_metric}
 \end{equation}
 \noindent where:
 \begin{itemize}
-  \item $M_i$ represents the End-to-End Latency measured at the $i^{th}$ micro-batch of the workload phase.
-  \item $M_{i-1}$ represents the latency of the preceding micro-batch (with $M_0$ as the initial baseline).
+  \item $L_i$ represents the End-to-End Latency measured at the $i^{th}$ micro-batch of the workload phase.
+  \item $L_{i-1}$ represents the latency of the preceding micro-batch (with $L_0$ as the initial baseline).
   \item $n$ is the total number of intervals (or micro-batches) observed during the experiment.
-\end{itemize}\noindent 
+  \item $S_{DR}$ quantifies the change in latency per interval. An $S_{DR}$ value near zero indicates a stable system. A positive value ($S_{DR} > 0$) signifies performance degradation, where latency consistently increases over time
+\end{itemize}\noindent
 
-\textbf{Interpretation:} An $S_{DR}$ value near zero indicates a stable system. A positive value ($S_{DR} > 0$) signifies performance degradation, where latency consistently increases over time, likely due to resource saturation or inefficient small-file handling.
-
-\section{Experimental Scenarios}
+\section{Experimental Scenarios - TO BE ADJUSTED}
 \label{sec:4.1_experimental_scenarios}
 % INSERT vs UPSERT
 To empirically evaluate the metrics of the selected open table formats mentioned in the last section, this study employs a experimental design with two phases. Since distinct metrics require contradictory workload behaviors: measuring maximum throughput requires system saturation, while measuring stability requires running below saturation limits, the experiments are divided into a \textit{Throughput Phase} (\textbf{Scenario A: Maximum Throughput Test}) and a \textit{Stability Phase} (\textbf{Scenario B: Long-Running Stability Test}). Furthermore, to isolate the impact of the ingestion-time optimization flags discussed in Section \ref{sec:4.2_configuration_strategy}, each scenario is executed twice for every table format: The format deployed with "out-of-the-box" default settings and deployed with optimization configuration flags.
@@ -71,8 +72,6 @@ To empirically evaluate the metrics of the selected open table formats mentioned
     \item \textbf{Key Metrics Captured:}
     \begin{itemize}
         \item \textbf{Ingestion Throughput (Traffic):} This will be calculated as $Total Records / Total Time$ or $Total Megabytes / Total Time$.
-        \item \textbf{CPU \& Memory Utilization:} Reveals the resource efficiency under maximum stress.
-        \item \textbf{Error Rate:} Monitoring for \textit{Out of Memory} exceptions or timeouts under load.
     \end{itemize}
 \end{itemize}
 

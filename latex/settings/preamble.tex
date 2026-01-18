@@ -90,8 +90,39 @@
     citecolor=htwGreen,
     urlcolor=htwGreen
 ]{hyperref}
+\urlstyle{same}
 
 % =============================
 % Acronyms
 % =============================
 \usepackage{acronym}
+
+% =============================
+% Listings (Code Snippets)
+% =============================
+\usepackage{listings}
+\definecolor{softgreen}{RGB}{46,125,50}
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{blue},
+    stringstyle=\color{softgreen},
+    commentstyle=\color{gray},
+    numbers=left,
+    numberstyle=\tiny,
+    stepnumber=1,
+    breaklines=true,
+    frame=single,
+    tabsize=2,
+}
+
+\lstdefinelanguage{YAML}{
+    keywords={services,image,ports,container_name,environment,volumes,command,minio_service,kafka_broker,kafka_ui,depends_on},
+    keywordstyle=\color{blue},
+    basicstyle=\ttfamily\footnotesize,
+    sensitive=false,
+    comment=[l]{\#},
+    commentstyle=\color{gray}\itshape,
+    stringstyle=\color{softgreen},
+    morestring=[b]',
+    morestring=[b]"
+}
