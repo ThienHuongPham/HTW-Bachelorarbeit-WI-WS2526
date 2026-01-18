@@ -35,8 +35,26 @@ class WebSalesKafkaProducer:
 
         self.stop_event = threading.Event()
         self.thread: Optional[threading.Thread] = None
-
+        self.delete_topic()
         self.ensure_topic(partitions, replication_factor)
+
+    def delete_topic(self):
+        """
+        Delete the Kafka topic.
+        """
+        admin = AdminClient({"bootstrap.servers": self.bootstrap_servers})
+        if self.topic not in admin.list_topics(timeout=5).topics:
+            print(f"Topic '{self.topic}' does not exist; nothing to delete")
+            return
+        else:
+            futures = admin.delete_topics([self.topic], operation_timeout=30)
+
+            for topic, future in futures.items():
+                try:
+                    future.result()
+                    print(f"Topic '{topic}' deleted")
+                except Exception as e:
+                    print(f"Failed to delete topic '{topic}': {e}")
 
 
     def ensure_topic(self, partitions: int, replication_factor: int):
@@ -99,6 +117,12 @@ class WebSalesKafkaProducer:
             # Fallback to string
             record[col] = raw
         return record
+    
+    @staticmethod
+    # https://developer.confluent.io/get-started/python/?session_ref=https%3A%2F%2Fwww.google.com%2F&url_ref=https%3A%2F%2Fdocs.confluent.io%2Fkafka-clients%2Fpython%2Fcurrent%2Foverview.html#build-producer
+    def delivery_callback(err, msg):
+        if err:
+            print('ERROR: Message failed delivery: {}'.format(err))
 
     # ------------------------------------------------------------------
     # Scenario A: finite preload
@@ -106,12 +130,7 @@ class WebSalesKafkaProducer:
     def produce_from_file(self, input_path: Path, count: int):
         """
         Produce a fixed number of records and terminate (Scenario A).
-        """
-        # https://developer.confluent.io/get-started/python/?session_ref=https%3A%2F%2Fwww.google.com%2F&url_ref=https%3A%2F%2Fdocs.confluent.io%2Fkafka-clients%2Fpython%2Fcurrent%2Foverview.html#build-producer
-        def delivery_callback(err, msg):
-            if err:
-                print('ERROR: Message failed delivery: {}'.format(err))
-        
+        """        
         if not input_path.exists():
             raise FileNotFoundError(input_path)
 
@@ -126,7 +145,7 @@ class WebSalesKafkaProducer:
                     topic=self.topic,
                     key=str(record["ws_order_number"]),
                     value=json.dumps(record),
-                    callback=delivery_callback,
+                    callback=self.delivery_callback,
                 )
 
                 sent += 1
@@ -171,8 +190,9 @@ class WebSalesKafkaProducer:
 
                 self.producer.produce(
                     topic=self.topic,
-                    key=str(record["ws_order_number"]),
+                    key=str(record["ws_item_sk"]),
                     value=json.dumps(record),
+                    callback=self.delivery_callback,
                 )
                 messages_sent += 1
 
