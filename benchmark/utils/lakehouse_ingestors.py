@@ -1,8 +1,10 @@
 from abc import ABC, abstractmethod
 
-from pandas import options
 from utils.minio_helper import get_minio_client
 from typing import Literal
+
+from pyspark.sql.window import Window
+from pyspark.sql.functions import col, row_number
 
 # Reference: 
 # https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html
@@ -143,10 +145,18 @@ class DeltaIngestor(LakehouseIngestor):
     def upsert_sql(self):
         def _upsert(batch_df, batch_id):
             view_name = f"staging_delta_{batch_id}"
-
-            # IMPORTANT: create GLOBAL temp view
-            batch_df.createOrReplaceGlobalTempView(view_name)
-
+            w = (
+                Window
+                .partitionBy("ws_item_sk", "ws_order_number")
+                .orderBy(col("event_time").desc())
+            )
+            deduped_df = (
+                batch_df
+                .withColumn("rn", row_number().over(w))
+                .filter(col("rn") == 1)
+                .drop("rn")
+            )
+            deduped_df.createOrReplaceGlobalTempView(view_name)
             self.spark.sql(f"""
             MERGE INTO delta.`{self.table_path}` t
             USING global_temp.{view_name} s
@@ -232,9 +242,18 @@ class IcebergIngestor(LakehouseIngestor):
     def upsert_sql(self):
         def _upsert(batch_df, batch_id):
             view_name = f"staging_iceberg_{batch_id}"
-
-            batch_df.createOrReplaceGlobalTempView(view_name)
-
+            w = (
+                Window
+                .partitionBy("ws_item_sk", "ws_order_number")
+                .orderBy(col("event_time").desc())
+            )
+            deduped_df = (
+                batch_df
+                .withColumn("rn", row_number().over(w))
+                .filter(col("rn") == 1)
+                .drop("rn")
+            )
+            deduped_df.createOrReplaceGlobalTempView(view_name)
             self.spark.sql(f"""
             MERGE INTO {self.table_path} t
             USING global_temp.{view_name} s

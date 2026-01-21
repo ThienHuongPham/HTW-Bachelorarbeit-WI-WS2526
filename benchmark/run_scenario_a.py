@@ -27,10 +27,55 @@ from utils.metrics_sampler import MetricsSampler
 from utils.kafka_producer import WebSalesKafkaProducer
 from tpcds.data_utils import WEB_SALES_SCHEMA, generate_tpcds_data
 
-from pyspark.sql.types import StructType, StructField, DoubleType
-
 CURRENT_TIME = datetime.now().strftime("%d-%m_%H-%M")
 
+def build_available_now_query(
+    parsed_stream,
+    ingestor,
+    workload: str,
+):
+    """
+    Builds and returns a Spark Structured Streaming query
+    using Trigger.AvailableNow for insert or upsert workloads
+    across Delta, Iceberg, and Hudi.
+    """
+    write_options = ingestor.get_streaming_options()
+    format_name = ingestor.format_name
+
+    if workload == "insert":
+        print(f"--- INSERT workload ({format_name}) ---")
+        if format_name == "hudi":
+            write_options["hoodie.datasource.write.operation"] = "insert"
+        query = (
+            parsed_stream.writeStream
+            .format(format_name)
+            .options(**write_options)
+            .option("checkpointLocation", ingestor.checkpoint_path)
+            .trigger(availableNow=True)
+            .start(ingestor.table_path)
+        )
+    elif workload == "upsert":
+        if format_name == "hudi":
+            write_options["hoodie.datasource.write.operation"] = "upsert"
+            query = (
+                parsed_stream.writeStream
+                .format("hudi")
+                .options(**write_options)
+                .option("checkpointLocation", ingestor.checkpoint_path)
+                .trigger(availableNow=True)
+                .start(ingestor.table_path)
+            )
+        else:  # Delta or Iceberg
+            query = (
+                parsed_stream.writeStream
+                .foreachBatch(ingestor.upsert_sql())
+                .option("checkpointLocation", ingestor.checkpoint_path)
+                .trigger(availableNow=True)
+                .start()
+            )
+    else:
+        raise ValueError(f"Unknown workload: {workload}")
+    return query
 
 def orchestrate(format_name: str, count: int, scale: int, workload: str, optimized: bool):
     bucket_name = "scenario-a"
@@ -87,46 +132,16 @@ def orchestrate(format_name: str, count: int, scale: int, workload: str, optimiz
     # 7) Run ingestion with metrics sampling
     print("--- Starting ingestion (Trigger.AvailableNow) ---")
     output_path=Path(f"data/metrics/Scenario_A/{format_name}_{optimized}_{workload}_{CURRENT_TIME}/")
-    sampler = MetricsSampler(output_path=output_path, interval=1.0)
+    query = build_available_now_query(
+        parsed_stream=parsed_stream,
+        ingestor=ingestor,
+        workload=workload,
+    )
+    error_msg = None
+    print(f"--- STARTING STRESS TEST: {ingestor.format_name.upper()} ---")
+    sampler = MetricsSampler(output_path=output_path, interval=1.0, ingestor=ingestor)
     sampler.start()
     start_time = time.time()
-    print(f"--- STARTING STRESS TEST: {ingestor.format_name.upper()} ---")
-    write_options = ingestor.get_streaming_options()
-    if workload == "insert":
-        print(f"--- INSERT workload ({format_name}) ---")
-        if format_name == "hudi":
-            write_options["hoodie.datasource.write.operation"] = "insert"
-
-        query = (
-            parsed_stream.writeStream
-            .format(ingestor.format_name)
-            .options(**write_options)
-            .option("checkpointLocation", ingestor.checkpoint_path)
-            .trigger(availableNow=True)
-            .start(ingestor.table_path)
-        )
-    elif workload == "upsert":
-        if format_name == "hudi":
-            write_options["hoodie.datasource.write.operation"] = "upsert"
-
-            query = (
-                parsed_stream.writeStream
-                .format("hudi")
-                .options(**write_options)
-                .option("checkpointLocation", ingestor.checkpoint_path)
-                .trigger(availableNow=True)
-                .start(ingestor.table_path)
-            )
-        else: # iceberg and delta
-            query = (
-                parsed_stream.writeStream
-                .foreachBatch(ingestor.upsert_sql())
-                .option("checkpointLocation", ingestor.checkpoint_path)
-                .trigger(availableNow=True)
-                .start()
-            )
-
-    error_msg = None
 
     try:
         query.awaitTermination()

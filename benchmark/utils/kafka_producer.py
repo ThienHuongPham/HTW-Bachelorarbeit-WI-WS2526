@@ -159,58 +159,58 @@ class WebSalesKafkaProducer:
         print(f"[Kafka] Preloaded {sent} records into {self.topic}")
 
     # ------------------------------------------------------------------
-    # Scenario B–F: Continuous production
+    # Scenario B: Continuous production => No longer used
     # ------------------------------------------------------------------
-    def start_continuous(self, source_iter, rate_per_sec, duration_sec):
-        self.stop_event.clear()
-        self.thread = threading.Thread(
-            target=self.run_continuous,
-            args=(source_iter, rate_per_sec, duration_sec),
-            daemon=True,
-        )
-        self.thread.start()
+    # def start_continuous(self, source_iter, rate_per_sec, duration_sec):
+    #     self.stop_event.clear()
+    #     self.thread = threading.Thread(
+    #         target=self.run_continuous,
+    #         args=(source_iter, rate_per_sec, duration_sec),
+    #         daemon=True,
+    #     )
+    #     self.thread.start()
 
-    def run_continuous(self, source_iter, rate_per_sec, duration_sec):
-        total_messages = rate_per_sec * duration_sec
-        messages_sent = 0
+    # def run_continuous(self, source_iter, rate_per_sec, duration_sec):
+    #     total_messages = rate_per_sec * duration_sec
+    #     messages_sent = 0
 
-        for second in range(duration_sec):
-            if self.stop_event.is_set():
-                break
+    #     for second in range(duration_sec):
+    #         if self.stop_event.is_set():
+    #             break
 
-            batch_start = time.monotonic()
-            batch_target = min(rate_per_sec, total_messages - messages_sent)
+    #         batch_start = time.monotonic()
+    #         batch_target = min(rate_per_sec, total_messages - messages_sent)
 
-            for _ in range(batch_target):
-                try:
-                    record = next(source_iter)
-                except StopIteration:
-                    self.stop_event.set()
-                    break
+    #         for _ in range(batch_target):
+    #             try:
+    #                 record = next(source_iter)
+    #             except StopIteration:
+    #                 self.stop_event.set()
+    #                 break
 
-                self.producer.produce(
-                    topic=self.topic,
-                    key=str(record["ws_item_sk"]),
-                    value=json.dumps(record),
-                    callback=self.delivery_callback,
-                )
-                messages_sent += 1
+    #             self.producer.produce(
+    #                 topic=self.topic,
+    #                 key=str(record["ws_item_sk"]),
+    #                 value=json.dumps(record),
+    #                 callback=self.delivery_callback,
+    #             )
+    #             messages_sent += 1
 
-            self.producer.poll(0)
+    #         self.producer.poll(0)
 
-            elapsed = time.monotonic() - batch_start
-            sleep_time = max(0, 1.0 - elapsed)
-            time.sleep(sleep_time)
+    #         elapsed = time.monotonic() - batch_start
+    #         sleep_time = max(0, 1.0 - elapsed)
+    #         time.sleep(sleep_time)
 
-        self.producer.flush()
-        print(f"[Kafka] Sent exactly {messages_sent} messages")
+    #     self.producer.flush()
+    #     print(f"[Kafka] Sent exactly {messages_sent} messages")
 
-    def stop(self):
-        """
-        Stop continuous production gracefully.
-        """
-        self.stop_event.set()
-        if self.thread:
-            self.thread.join(timeout=5)
-        self.producer.flush()
-        print("[Kafka] Producer stopped")
+    # def stop(self):
+    #     """
+    #     Stop continuous production gracefully.
+    #     """
+    #     self.stop_event.set()
+    #     if self.thread:
+    #         self.thread.join(timeout=5)
+    #     self.producer.flush()
+    #     print("[Kafka] Producer stopped")
