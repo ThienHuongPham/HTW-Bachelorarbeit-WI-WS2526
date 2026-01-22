@@ -27,11 +27,11 @@ class MetricsSampler:
         self.kafka_topic = kafka_topic
         self.kafka_group = kafka_group
         self._consumer = None
-        
+
         self.spark_query = spark_query
 
-        self._driver_proc = psutil.Process()
-        self._cpu_procs: dict[int, psutil.Process] = {}
+        self._driver_proc = psutil.Process() # Current Python process (Spark driver)
+        self._cpu_procs: dict[int, psutil.Process] = {} # dict of process ids
 
     def _refresh_cpu_procs(self, prime: bool = False) -> None:
         """Track driver + child processes for CPU accounting."""
@@ -43,9 +43,9 @@ class MetricsSampler:
                 pid = p.pid
                 if pid not in self._cpu_procs:
                     self._cpu_procs[pid] = p
-                    if prime:
+                    if prime: # initialize CPU percent
                         try:
-                            p.cpu_percent(interval=None)
+                            p.cpu_percent(interval=None)   
                         except (psutil.NoSuchProcess, psutil.AccessDenied):
                             pass
 
@@ -67,7 +67,7 @@ class MetricsSampler:
 
         Note: can exceed 100% on multi-core systems.
         """
-        self._refresh_cpu_procs(prime=False)
+        self._refresh_cpu_procs(prime=False) # update process list
         total = 0.0
         for pid, p in list(self._cpu_procs.items()):
             try:
@@ -98,43 +98,10 @@ class MetricsSampler:
                 self._consumer.close()
             except Exception:
                 pass
-    
-    def _get_kafka_lag(self) -> int:
-        if self._consumer is None:
-            return 0
-
-        # Prefer Spark progress-based offsets if available; Kafka committed offsets can be
-        # missing (-1) with Structured Streaming, which makes lag look like "total records".
-        lag_from_progress = self._get_kafka_lag_from_spark_progress()
-        if lag_from_progress is not None:
-            return lag_from_progress
-
-        md = self._consumer.list_topics(self.kafka_topic, timeout=5)
-        partitions = md.topics[self.kafka_topic].partitions.keys()
-        tps = [TopicPartition(self.kafka_topic, p) for p in partitions]
-
-        self._consumer.assign(tps)
-        committed = self._consumer.committed(tps, timeout=5)
-
-        total_lag = 0
-        for tp in committed:
-            # Get latest offset in this partition
-            low, high = self._consumer.get_watermark_offsets(tp, timeout=5)
-            # If there is no valid committed offset yet, treat it as "at beginning".
-            # Otherwise lag will misleadingly stay at 0 forever.
-            current = tp.offset
-            if current is None or current < 0:
-                current = low
-            if high >= 0:
-                total_lag += max(0, high - current)
-
-        return total_lag
 
     def _parse_kafka_offsets(self, offsets_obj) -> dict[tuple[str, int], int]:
-        """Parse Spark Kafka offsets structure into {(topic, partition): offset}.
-
-        Spark progress typically provides endOffset/startOffset as a JSON string like:
-          {"topicA":{"0":123,"1":456}}
+        """Parse Spark Kafka offsets JSON structure
+        like {"topicA":{"0":123,"1":456}} into {(topic, partition): offset}
         """
         if offsets_obj is None:
             return {}
@@ -168,33 +135,17 @@ class MetricsSampler:
 
         return parsed
 
-    def _get_kafka_lag_from_spark_progress(self) -> int | None:
-        """Compute lag using Spark query progress offsets.
-
-        This matches what Spark has actually consumed (tracked in checkpoints), even when
-        Kafka committed offsets are not used.
-        """
-        if self.spark_query is None or self.kafka_topic is None:
-            return None
-
+    def _get_kafka_lag(self) -> int:
+        """Compute lag using Spark query progress offsets"""
         try:
             progress = self.spark_query.lastProgress
         except Exception:
-            return None
-
+            return -1
         if not progress:
-            return None
-
-        # lastProgress may be a JSON string depending on Spark version
-        if isinstance(progress, str):
-            try:
-                progress = json.loads(progress)
-            except Exception:
-                return None
-
+            return -1
         sources = progress.get("sources") if isinstance(progress, dict) else None
         if not sources:
-            return None
+            return -1
 
         end_offsets: dict[tuple[str, int], int] = {}
         for src in sources:
@@ -208,7 +159,7 @@ class MetricsSampler:
                     end_offsets[(topic, partition)] = offset
 
         if not end_offsets:
-            return None
+            return -1
 
         total_lag = 0
         for (topic, partition), consumed_offset in end_offsets.items():
@@ -267,7 +218,7 @@ class MetricsSampler:
             ])
 
             # Prime per-process CPU measurements
-            self._refresh_cpu_procs(prime=True)
+            self._refresh_cpu_procs(prime=True) # initialize CPU percent
 
 
             while not self._stop.is_set():

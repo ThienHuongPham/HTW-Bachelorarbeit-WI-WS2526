@@ -27,6 +27,7 @@ from tpcds.data_utils import WEB_SALES_SCHEMA
 
 from pyspark.sql.types import StructType, StructField, TimestampType
 from pyspark.sql.functions import avg, lit
+from threading import Lock
 
 CURRENT_TIME = datetime.now().strftime("%d-%m_%H-%M")
 
@@ -60,7 +61,13 @@ def start_kafka_perf_test_with_payload(
     return subprocess.Popen(cmd)
 
 
-def log_batch_metrics(batch_df, batch_id, output_path: Path, processing_time: str):
+def log_batch_metrics(
+    batch_df,
+    batch_id,
+    output_path: Path,
+    processing_time: str,
+    batch_start_ts: float | None = None,
+):
     """
     Compute and log per-batch:
     - avg latency
@@ -68,12 +75,12 @@ def log_batch_metrics(batch_df, batch_id, output_path: Path, processing_time: st
     - throughput (rps)
     """
     import time
-    import pandas as pd
 
     if batch_df.rdd.isEmpty():
         return  # skip empty batches
 
     now = time.time()
+    batch_duration_sec = (now - batch_start_ts) if batch_start_ts is not None else None
     latency_df = batch_df.withColumn(
         "latency_sec", lit(now) - col("event_time").cast("double")
     )
@@ -81,10 +88,15 @@ def log_batch_metrics(batch_df, batch_id, output_path: Path, processing_time: st
     avg_latency = row[0]
     record_count = batch_df.count()
 
-    # Extract seconds from "XX seconds"
-    pt_seconds = float(processing_time.split()[0])
-
-    throughput_rps = record_count / pt_seconds
+    if batch_duration_sec is not None and batch_duration_sec > 0:
+        throughput_rps = record_count / batch_duration_sec
+    else:
+        # # Fallback for legacy runs that still use a processingTime trigger.
+        # try:
+        #     pt_seconds = float(processing_time.split()[0])
+        #     throughput_rps = record_count / pt_seconds
+        # except Exception:
+        throughput_rps = 0.0
 
     # Append to CSV
     out_file = output_path / "batch_metrics.csv"
@@ -92,8 +104,10 @@ def log_batch_metrics(batch_df, batch_id, output_path: Path, processing_time: st
 
     with open(out_file, "a") as f:
         if first:
-            f.write("batch_id,ts,records,avg_latency_sec,throughput_rps\n")
-        f.write(f"{batch_id},{now},{record_count},{avg_latency},{throughput_rps}\n")
+            f.write("batch_id,ts,records,avg_latency_sec,batch_duration_sec,throughput_rps\n")
+        f.write(
+            f"{batch_id},{now},{record_count},{avg_latency},{batch_duration_sec},{throughput_rps}\n"
+        )
 
 
 def build_streaming_query(
@@ -102,6 +116,8 @@ def build_streaming_query(
     workload: str,
     processing_time: str,
     output_path: Path,
+    batch_stats: dict,
+    batch_lock: Lock,
 ):
     """
     Builds and returns a Spark Structured Streaming query
@@ -114,16 +130,27 @@ def build_streaming_query(
         if format_name == "hudi":
             write_options["hoodie.datasource.write.operation"] = "insert"
         def _insert_with_metrics(batch_df, batch_id):
-            # Write this batch manually
-            (batch_df
-            .write
-            .format(format_name)
-            .options(**write_options)
-            .mode("append")
-            .save(ingestor.table_path))
+            if batch_df.rdd.isEmpty():
+                return
+            batch_start_ts = time.time()
+            with batch_lock:
+                batch_stats["total"] += 1
+            try:
+                # Write this batch manually
+                (batch_df
+                .write
+                .format(format_name)
+                .options(**write_options)
+                .mode("append")
+                .save(ingestor.table_path))
 
-            # Log metrics
-            log_batch_metrics(batch_df, batch_id, output_path, processing_time)
+                # Log metrics
+                log_batch_metrics(batch_df, batch_id, output_path, processing_time, batch_start_ts=batch_start_ts)
+            except Exception as e:
+                with batch_lock:
+                    batch_stats["failed"] += 1
+                print(f"[ERROR] Insert batch {batch_id} failed: {e}")
+                raise
         query = (
             parsed_stream.writeStream
             .foreachBatch(_insert_with_metrics)
@@ -135,14 +162,25 @@ def build_streaming_query(
         if format_name == "hudi":
             write_options["hoodie.datasource.write.operation"] = "upsert"
             def _hudi_upsert_with_metrics(batch_df, batch_id):
-                (batch_df
-                .write
-                .format("hudi")
-                .options(**write_options)
-                .mode("append")
-                .save(ingestor.table_path))
+                if batch_df.rdd.isEmpty():
+                    return
+                batch_start_ts = time.time()
+                with batch_lock:
+                    batch_stats["total"] += 1
+                try:
+                    (batch_df
+                    .write
+                    .format("hudi")
+                    .options(**write_options)
+                    .mode("append")
+                    .save(ingestor.table_path))
 
-                log_batch_metrics(batch_df, batch_id, output_path, processing_time)
+                    log_batch_metrics(batch_df, batch_id, output_path, processing_time, batch_start_ts=batch_start_ts)
+                except Exception as e:
+                    with batch_lock:
+                        batch_stats["failed"] += 1
+                    print(f"[ERROR] Hudi upsert batch {batch_id} failed: {e}")
+                    raise
             query = (
                 parsed_stream.writeStream
                 .foreachBatch(_hudi_upsert_with_metrics)
@@ -152,10 +190,21 @@ def build_streaming_query(
             )
         else:  # Delta or Iceberg
             def _upsert_with_metrics(batch_df, batch_id):
-                # First do the actual upsert
-                ingestor.upsert_sql()(batch_df, batch_id)
-                # Then log metrics for this batch
-                log_batch_metrics(batch_df, batch_id, output_path, processing_time)
+                if batch_df.rdd.isEmpty():
+                    return
+                batch_start_ts = time.time()
+                with batch_lock:
+                    batch_stats["total"] += 1
+                try:
+                    # First do the actual upsert
+                    ingestor.upsert_sql()(batch_df, batch_id)
+                    # Then log metrics for this batch
+                    log_batch_metrics(batch_df, batch_id, output_path, processing_time, batch_start_ts=batch_start_ts)
+                except Exception as e:
+                    with batch_lock:
+                        batch_stats["failed"] += 1
+                    print(f"[ERROR] Upsert batch {batch_id} failed: {e}")
+                    raise
             query = (
                 parsed_stream.writeStream
                 .foreachBatch(_upsert_with_metrics)
@@ -172,6 +221,11 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
     bucket_name = "scenario-b"
     kafka_topic = "web_sales_topic_B"
     kafka_group = "spark-streaming-scenario-b"
+    batch_stats = {
+        "total": 0,
+        "failed": 0
+    }
+    batch_lock = Lock()
 
     # 1) Recreate MinIO bucket
     print("--- Recreating MinIO bucket ---")
@@ -209,7 +263,7 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
         .option("subscribe", kafka_topic)
         .option("startingOffsets", "latest")
         .option("group.id", kafka_group)
-        .option("enable.auto.commit", "true") 
+        #.option("enable.auto.commit", "true") 
     )
 
     raw_stream = reader.load()
@@ -232,7 +286,9 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
         ingestor=ingestor,
         workload=workload,
         processing_time=processing_time,
-        output_path=output_path
+        output_path=output_path,
+        batch_stats=batch_stats,
+        batch_lock=batch_lock,
     )
     time.sleep(5)  # Give Spark a moment to start
     sampler = MetricsSampler(
@@ -277,6 +333,13 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
     end_time = time.time()
 
     # 7) Aggregate results
+    total_batches = batch_stats["total"]
+    failed_batches = batch_stats["failed"]
+
+    batch_error_rate = (
+        failed_batches / total_batches
+        if total_batches > 0 else 0.0
+    )
     total_records = ingestor.read_table_df().count()
     total_time = end_time - start_time
     throughput_rps = total_records / total_time
@@ -293,6 +356,9 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
         "throughput_rps": throughput_rps,
         "throughput_mb_s": throughput_mb_s,
         "total_bytes_written": total_bytes,
+        "total_batches": total_batches,
+        "failed_batches": failed_batches,
+        "batch_error_rate": batch_error_rate,
         "metrics_csv": str(output_path / "metrics.csv"),
         "table_path": ingestor.table_path
     }

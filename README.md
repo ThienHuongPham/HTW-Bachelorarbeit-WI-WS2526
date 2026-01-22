@@ -43,7 +43,13 @@ tpcds/
 1. Download TPC-DS benchmark as mentioned in Prerequisite and run **build_tpcds.sh** to compile data generator tool
 2. Create virtual environment based on **requirements.txt** (The versions were used are Python 3.11.14 and Java 17.0.17)
 3. Start MinIO and Kafka containers (`docker compose up -d`)
-4. Start calibration test by:
+4. Copy test data into Kafka container (for main benchmark scenario):
+```bash
+cd benchmark
+head -n 200000 data/raw/web_sales.jsonl > /tmp/web_sales_small.jsonl
+docker cp /tmp/web_sales_small.jsonl broker:/tmp/web_sales_small.jsonl
+```
+5. Start calibration test by:
 ```bash
 cd benchmark
 python run_scenario_a.py 
@@ -54,7 +60,7 @@ Arguments here are:
 - **--scale**: type=int, default=5, help="TPC-DS scale for generation if raw missing"
 - **--workload**: type=str, default="insert", choices=["insert", "upsert"]
 - **--optimized**: type=int, default=0, choices=[0, 1], help="0 = out-of-the-box/COW, 1 = tuned/MOR"
-5. Start main benchmark scenario by:
+6. Start main benchmark scenario by:
 ```bash
 cd benchmark
 python run_scenario_b.py 
@@ -65,5 +71,4 @@ Arguments here are:
 - **--optimized**: type=int, default=0, choices=[0, 1], help="0 = out-of-the-box/COW, 1 = tuned/MOR"
 - **--rate**: type=int, default=20000, help="Kafka production rate (records/sec)"
 - **--duration**: type=int, default=3, help="Duration in minutes"
-- **--processing-time**: type=str, default="10 seconds", help="Spark Structured Streaming processing time trigger interval"
 
