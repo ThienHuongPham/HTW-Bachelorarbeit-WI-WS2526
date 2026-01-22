@@ -63,7 +63,7 @@ Data lakehouse solutions have gained increasing attention in recent years. The g
 
 
 \section{Open Table Formats - The Core of Lakehouse Architecture}
-
+\label{sec:2.2_open_table_formats}
 Open table format is a common way to refer to the open-source table specifications used in lakehouse architectures that make distributed object storage behave like a reliable, versioned and query-efficient analytical table system \cite{buuckArchitectsGuideOpen2025}. As mentioned in the previous chapter, it plays an essential role in the lakehouse architecture by adding a transactional metadata layer on top of open file formats to overcome the limitations of raw data lakes. Among the most widely adopted open table formats are Delta Lake, Apache Hudi and Apache Iceberg, each of which implements these capabilities with distinct design choices and optimization strategies. To facilitate a systematic exploration of their technologies, the discussion will be organized based on the layered structure illustrated in Figure \ref{fig:lakehouse_layers}, which decomposes the lakehouse ecosystem into multiple conceptual layers beyond the simplified notion of "open table format".
 
 \begin{figure}[H]

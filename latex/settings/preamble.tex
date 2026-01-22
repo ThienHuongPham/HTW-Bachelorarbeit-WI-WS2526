@@ -55,6 +55,8 @@
 \usepackage{xcolor}
 \usepackage{float}
 \definecolor{htwGreen}{RGB}{120,184,2}
+\usepackage{multirow}
+\usepackage{booktabs}
 
 % =============================
 % Header & Footer
@@ -116,7 +118,7 @@
 }
 
 \lstdefinelanguage{YAML}{
-    keywords={services,image,ports,container_name,environment,volumes,command,minio_service,kafka_broker,kafka_ui,depends_on},
+    keywords={services,image,ports,container_name,environment,volumes,command,minio_service,kafka_broker,kafka-ui,depends_on},
     keywordstyle=\color{blue},
     basicstyle=\ttfamily\footnotesize,
     sensitive=false,

@@ -1,0 +1,576 @@
+% !TEX root = ../thesis.tex
+\chapter{Implementation}
+\label{chapter:implementation}
+
+\section{Technologies Infrastructure and Development Environment}
+
+This section describes the development environment and technological infrastructure used to implement and execute the benchmarking experiments. Documenting the hardware, software stack and system configuration is essential to ensure the reproducibility of results and to provide appropriate context for interpreting performance measurements.
+
+\subsection{Hardware Environment}
+
+The benchmarking experiments are conducted on a personal laptop. The setup is designed to ensure a controlled and reproducible testing environment while reflecting realistic resource constraints of a small-scale on-premise deployment. The hardware specifications are summarized in the following table:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{l l}
+\hline
+\textbf{Component} & \textbf{Specification} \\
+\hline
+Operating System & Ubuntu 24.04.1 LTS \\
+CPU Model &  12th Gen Intel(R) Core(TM) i5-12450H\\
+CPU Cores / Threads & 8 cores / 12 threads \\
+RAM Capacity & 16 GB (LPDDR5) \\
+Storage Type & SSD (NVMe) \\
+Storage Capacity & 512 GB \\
+\hline
+\end{tabular}
+\caption{Hardware specifications of the experimental environment.}
+\label{tab:hardware_specs}
+\end{table}
+
+\subsection{Software Stack}
+
+Firstly, Apache Spark served as the central processing engine for all streaming ingestion experiments and is configured programmatically as shown in Figure~\ref{fig:spark_session_init}. In this benchmark, Spark is accessed through the PySpark Python API in order to simplify experiment orchestration, enable tighter integration with the Kafka producer (mentioned later in this section) and allow rapid iteration within a single, consistent Python-based benchmarking environment. The Spark session is initialized in \textit{local[*]} mode to utilize all available CPU cores on the host machine, ensuring a controlled and reproducible execution environment \cite{apachesparkSubmittingApplications2026}. At startup, all required dependencies for Delta Lake, Apache Iceberg, Apache Hudi, Hadoop S3A and Spark-Kafka integration are loaded via \textit{spark.jars.packages}, enabling native support for the three table formats and Kafka-based streaming. Spark is configured to interact with MinIO through the Hadoop S3A filesystem, including endpoint, access credentials and path-style access. To ensure seamless integration with the respective table formats, the corresponding Spark SQL extensions for Delta, Iceberg and Hudi are enabled. Additionally, Hadoop Catalog (\textit{my\_iceberg\_cat}) is defined for Apache Iceberg, specifying both the catalog implementation and its warehouse location in MinIO, while Delta Lake and Hudi operated without an external catalog. Because of this design choice, catalog access for Iceberg is simplified through a logical namespace-based reference (e.g., \textit{my\_iceberg\_cat.schema.table}), whereas Delta Lake and Apache Hudi interacted directly with object storage using explicit \textit{s3a://} table paths. This unified Spark configuration allowed all three table formats to be evaluated within the same runtime environment while preserving their native architectural characteristics.
+
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def get_spark_session(app_name:str, iceberg_warehouse: str):
+    return(
+        pyspark.sql.SparkSession.builder
+            .master("local[*]")
+            .appName(app_name)
+            # Load dependencies
+            .config("spark.jars.packages", 
+                    f"{settings.HADOOP_AWS_JAR_PATH},"
+                    f"{settings.DELTA_JAR_PATH},"
+                    f"{settings.HUDI_JAR_PATH},"
+                    f"{settings.ICEBERG_JAR_PATH},"
+                    f"{settings.SPARK_KAFKA_JAR_PATH}") 
+            # S3/MinIO connection
+            .config("spark.hadoop.fs.s3a.endpoint", settings.MINIO_ENDPOINT)
+            .config("spark.hadoop.fs.s3a.access.key", settings.ACCESS_KEY)
+            .config("spark.hadoop.fs.s3a.secret.key", settings.SECRET_KEY)
+            .config("spark.hadoop.fs.s3a.path.style.access", "true")
+            .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
+            # Extensions
+            .config("spark.sql.extensions", 
+                    "org.apache.spark.sql.hudi.HoodieSparkSessionExtension,"
+                    "io.delta.sql.DeltaSparkSessionExtension,"
+                    "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions")
+            # Catalog configs for Iceberg
+            .config("spark.sql.catalog.my_iceberg_cat", "org.apache.iceberg.spark.SparkCatalog")
+            .config("spark.sql.catalog.my_iceberg_cat.type", "hadoop")
+            .config("spark.sql.catalog.my_iceberg_cat.warehouse", iceberg_warehouse)
+            # Create Spark Session
+            .getOrCreate()
+    )
+\end{lstlisting}
+\caption{Initialize a Spark Session with necessary configurations \cite{mercedDeepDiveConfiguring2023}}
+\label{fig:spark_session_init}
+\end{figure}
+
+Apache Kafka is deployed as a single-node broker using Docker Compose (see the complete Docker Compose file at Appendix \ref{sec:appendix_kafka_docker_compose}). The broker is configured in Kraft mode, combining both broker and controller roles within a single process, thereby eliminating the need for a separate ZooKeeper instance and simplifying the overall deployment \cite{apachekafkaDifferencesKRaftMode2026}. For programmatic interaction with Kafka during benchmarking, the Confluent Kafka Python client \cite{confluentPythonClientApache2026} is also employed besides direct interaction via Kafka's native command line utilities and shell scripts, with their specific usage and configuration detailed for each benchmark scenario in Sections~\ref{sec:calibration_test} and~\ref{sec:benchmark_scenario}. 
+
+MinIO is also one of the core infrastructure components of the benchmark architecture, serving as the primary storage layer for the data lakehouse. It is deployed as an S3-compatible object storage service using Docker Compose (see the complete Docker Compose file at Appendix \ref{sec:appendix_minio_docker_compose}). This setup emulates a cloud-based object storage environment while maintaining full local control and reproducibility for all benchmark experiments.
+
+Building on this storage foundation, the overall benchmark implementation relies on a coordinated stack of data processing, messaging and storage technologies. To ensure transparency and reproducibility, Table~\ref{tab:software_versions} summarizes the main software components and their respective versions employed throughout all experiments:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{l l}
+\hline
+\textbf{Component} & \textbf{Version} \\
+\hline
+Apache Spark & 3.5 \\
+Delta Lake & 3.3.2 \\
+Apache Iceberg & 1.9.1 \\
+Apache Hudi & 1.0.2 \\
+Apache Kafka & 4.0.0 \\
+MinIO & RELEASE.2025-09-07T16-13-09Z \\
+Python & 3.11.14 \\
+Java & 17.0.17 \\
+Hadoop & 3.3.1 \\
+Scala & 2.12 \\
+\hline
+\end{tabular}
+\caption{Software stack used in the benchmark implementation.}
+\label{tab:software_versions}
+\end{table}
+
+\subsection{Table Configuration}
+\label{sec:table_configuration}
+
+To ensure a fair and consistent comparison across Delta Lake, Apache Iceberg and Apache Hudi, all table formats are initialized and configured through a common abstraction, implemented via the \textit{LakehouseIngestor} base class. This abstraction defines a uniform interface for table initialization, streaming write options and table reading, while allowing format-specific implementations for Delta, Hudi and Iceberg (\textit{DeltaIngestor}, \textit{HudiIngestor} and \textit{IcebergIngestor}).
+
+A central design choice in this study is the comparison between Copy-on-Write and Merge-on-Read strategies. In the default configuration, all three formats are operated primarily in COW mode, where updates rewrite entire Parquet files synchronously at ingestion time. In contrast, when the \textit{optimized=True} flag is enabled, each format is configured to approximate a MOR-like behavior by reducing write amplification and incorporating ingestion-time consolidation mechanisms using configuration flags. The MOR configuration and specific optimizations applied to each format are detailed below.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+class LakehouseIngestor(ABC):
+    def __init__(self, spark, config, schema, bucket_name, optimized: bool = False):
+        self.spark = spark
+        self.config = config
+        self.schema = schema
+        self.bucket_name = bucket_name
+        self.optimized = optimized
+
+    @abstractmethod
+    def initialize_table(self):
+        """Prepares the table (creates empty table, drops old one)."""
+        pass
+
+    @abstractmethod
+    def get_streaming_options(self):
+        """Returns format-specific streaming options."""
+        pass
+    
+    @abstractmethod
+    def read_table_df(self):
+        """Reads the entire table into a DataFrame."""
+        pass
+\end{lstlisting}
+\caption{Abstract base class for lakehouse ingestors.}
+\label{fig:lakehouse_ingestor_abc}
+\end{figure}
+
+For Delta Lake, the optimized setting activates several write-time optimizations that mitigate common performance and storage issues in streaming workloads. Specifically, the table property \textit{delta.enableDeletionVectors} is enabled, allowing Delta to mark rows without immediately rewriting entire Parquet files. For the Delta Lake version 3.3.2, the supported operations are SCAN, DELETE, UPDATE and MERGE \cite{deltalakeWhatAreDeletion2026}, which will be used as upsert operation in this thesis. This reduces the amount of physical data rewritten per update and improves efficiency for frequent upserts.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def initialize_table(self):
+    (self.spark.createDataFrame([], self.schema)
+        .write.format("delta").mode("overwrite").save(self.table_path))
+    if self.optimized:
+        self.spark.sql(f"ALTER TABLE delta.`{self.table_path}` SET TBLPROPERTIES ('delta.enableDeletionVectors' = 'true')")
+
+def get_streaming_options(self):
+    options = {}
+    if self.optimized:
+        options["spark.databricks.delta.optimizeWrite.enabled"] = "true"
+        options["spark.databricks.delta.autoCompact.enabled"] = "true"
+    return options
+\end{lstlisting}
+\caption{Delta Lake ingestor with optimized settings}
+\label{fig:delta_lake_optimized}
+\end{figure}
+In addition, the Spark session is also configured with \textit{optimizeWrite} and \textit{autoCompact} flags. The \textit{optimizeWrite} setting enables Delta to dynamically combine small files by repartitioning data before writing, thereby reducing file fragmentation. The \textit{autoCompact} option further merges small files into larger ones after each write operation, preventing excessive file accumulation over time \cite[p. 223-225]{leeDeltaLakeDefinitive2024}. Together, these mechanisms improve file layout, limit the Small Files Problem and enhance downstream read performance, while avoiding the need for separate, asynchronous OPTIMIZE or compaction jobs.
+
+For Apache Hudi, the distinction between Copy-on-Write and Merge-on-Read strategies was explicitly controlled via the \textit{hoodie.datasource.write.table.type} property. Unlike Delta Lake and Iceberg, Hudi requires certain format-specific properties to be defined at table creation, in particular the table type and the record key fields. As discussed in Section \ref{sec:2.3.3_optimization_approaches}, inline compaction is one of Hudi's preventive optimization mechanisms, which is enabled via \textit{hoodie.compact.inline = true}. This allows Hudi to perform lightweight file consolidation within the same ingestion pipeline rather than relying on separate background maintenance jobs. The parameter \textit{hoodie.compact.inline.max.delta.commits} limited the number of unmerged delta commits before compaction was triggered \cite[p. 125-127]{xuApacheHudiDefinitive2025}, balancing write latency and file consolidation frequency. To further control file layout under streaming workloads, the thresholds \textit{hoodie.parquet.small.file.limit} and \textit{hoodie.parquet.max.file.size} were tuned. The small file limit defined when newly written files should be considered for compaction, while the maximum file size capped the target size of compacted Parquet files \cite[p. 55-56]{xuApacheHudiDefinitive2025}.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def initialize_table(self):
+    (self.spark.createDataFrame([], self.schema)
+      .write.format("hudi")
+      .options(**self.get_streaming_options())
+      .mode("overwrite").save(self.table_path))
+
+def get_streaming_options(self):
+    options = {
+        "hoodie.table.name": self.table_name,
+        "hoodie.datasource.write.recordkey.field": "ws_item_sk,ws_order_number"}
+    if self.optimized:
+        options["hoodie.datasource.write.table.type"] = "MERGE_ON_READ"
+        options["hoodie.compact.inline"] = "true" 
+        options["hoodie.compact.inline.max.delta.commits"] = "4"
+        options["hoodie.parquet.small.file.limit"] = "104857600" # 100 MB
+        options["hoodie.parquet.max.file.size"] = "125829120" # 120 MB
+    else:
+        options["hoodie.datasource.write.table.type"] = "COPY_ON_WRITE"
+    return options
+\end{lstlisting}
+\caption{Apache Hudi ingestor with optimized settings}
+\label{fig:hudi_optimized}
+\end{figure}
+
+For Apache Iceberg, the optimized configuration enabled a Merge-on-Read style write behavior through table-level properties similar to Delta Lake rather than altering the underlying storage layout (Apache Hudi). Specifically, the table properties \textit{write.update.mode}, \textit{write.delete.mode} and \textit{write.merge.mode} are all set to \textit{merge-on-read}, instructing Iceberg to initially capture updates in its metadata layer instead of immediately rewriting base Parquet files \cite{palmaApacheIcebergCopyOnWrite2025}. In addition to the MOR settings, as discussed in Section \ref{sec:2.3.3_optimization_approaches}, \textit{fanout-enabled} was activated in the streaming write options. This allows Iceberg to write to multiple data files in parallel within a single micro-batch, improving throughput and reducing contention when ingesting high-volume or high-concurrency streams. To avoid unnecessary data reshuffling during ingestion, \textit{write.distribution-mode} is set to \textit{none}, which is the fastest during write time and ideal for presorted data \cite[p. 171-173]{shiranApacheIcebergDefinitive2024}. This means that Spark writes data using the existing partitioning of the streaming micro-batch rather than performing an additional global repartition.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def initialize_table(self):        
+    (self.spark.createDataFrame([], self.schema)
+      .writeTo(self.table_path)
+      .using("iceberg")
+      .create())
+    
+    if self.optimized:
+        self.spark.sql(f"""
+            ALTER TABLE {self.table_path} SET TBLPROPERTIES (
+                'format-version' = '2',
+                'write.delete.mode' = 'merge-on-read',
+                'write.update.mode' = 'merge-on-read',
+                'write.merge.mode'  = 'merge-on-read'
+            )""")
+
+def get_streaming_options(self):
+    options = {}
+    if self.optimized:
+        options["fanout-enabled"] = "true"
+        options["write.distribution-mode"] = "none"
+    return options
+\end{lstlisting}
+\caption{Apache Iceberg ingestor with optimized settings}
+\label{fig:iceberg_optimized}
+\end{figure}
+
+\subsection{Ingestion Semantics}
+The distinction between insert and upsert operations is a fundamental design dimension in this benchmark because they represent two qualitatively different ingestion semantics with distinct performance characteristics. Figure~\ref{fig:upsert_insert_logic} illustrates how insert and upsert semantics were implemented across the three table formats. To enable per-batch metric collection, both insert and upsert workloads were implemented using Spark Structured Streaming's \textit{foreachBatch} interface. This design allows explicit control over the execution of each micro-batch while maintaining consistent measurement of
+ingestion latency and throughput across all formats. The logic for measuring metrics is discussed more deeply in the following subsection. 
+
+For insert workloads, each incoming micro-batch was written directly to the target table in append mode, treating all records as new data without reconciliation against existing entries. The batch write operation was executed manually inside a \textit{foreachBatch} function, after which batch-level metrics were recorded. For Apache Hudi, the insert semantics were explicitly enforced by setting \textit{hoodie.datasource.write.operation = "insert"}, whereas Delta Lake and Iceberg relied on their default append behavior when no explicit upsert logic was applied.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def upsert_sql(self):
+    def _upsert(batch_df, batch_id):
+        view_name = f"staging_table_{batch_id}"
+        batch_df.createOrReplaceGlobalTempView(view_name)
+        self.spark.sql(f"""
+        MERGE INTO `{self.table_path}` t 
+        USING global_temp.{view_name} s
+        ON t.ws_item_sk = s.ws_item_sk 
+          AND t.ws_order_number = s.ws_order_numbe
+        WHEN MATCHED THEN UPDATE SET *
+        WHEN NOT MATCHED THEN INSERT *
+        """)
+    return _upsert
+
+def _write_with_metrics(batch_df, batch_id):
+    (batch_df.write
+        .format(format_name)
+        .options(**write_options)
+        .mode("append")
+        .save(ingestor.table_path))
+    log_batch_metrics(batch_df, batch_id, output_path) # Log metrics
+
+write_options = ingestor.get_streaming_options()
+if workload == "insert":
+    if format_name == "hudi":
+        write_options["hoodie.datasource.write.operation"] = "insert"
+    query = (
+        parsed_stream.writeStream
+        .foreachBatch(_write_with_metrics)
+        ...)
+elif workload == "upsert":
+    if format_name == "hudi":
+        write_options["hoodie.datasource.write.operation"] = "upsert"
+        query = (
+            parsed_stream.writeStream
+            .foreachBatch(_write_with_metrics)
+            ...)
+    else: # iceberg and delta
+        def _upsert_with_metrics(batch_df, batch_id):
+            ingestor.upsert_sql()(batch_df, batch_id)
+            log_batch_metrics(batch_df, batch_id, output_path) # Log metrics
+        query = (
+            parsed_stream.writeStream
+            .foreachBatch(_upsert_with_metrics)
+            ...)
+\end{lstlisting}
+\caption{Upsert and Insert logic implementation for all three table formats}
+\label{fig:upsert_insert_logic}
+\end{figure}  
+
+For upsert workloads, the ingestion logic differed fundamentally. Instead of a simple append, each micro-batch was reconciled against the existing table based on a composite key consisting of \textit{ws\_item\_sk} and \textit{ws\_order\_number}. For Delta Lake and Iceberg, this was realized via a Spark SQL MERGE INTO statement executed inside a \textit{foreachBatch} function, where the incoming batch was first materialized as a global temporary view and then matched against the target table \cite{apacheicebergSparkWrites2026} \cite{deltalakeTableDeletesUpdates2026}. Records with matching keys triggered an UPDATE, while non-matching records were inserted as new rows (see \textit{update\_sql} function). In contrast, Apache Hudi handled upserts natively within its streaming writer. By setting \textit{hoodie.datasource.write.operation = "upsert"}, Hudi internally performed key-based matching using the preconfigured record keys and applied the appropriate update path without requiring an explicit MERGE \cite{apachehudiWriteOperations2026}. Overall, while the logical semantics of insert and upsert workloads were uniform across the evaluated table formats, their physical execution differed. Delta Lake and Iceberg relied on explicit SQL-based reconciliation at the micro-batch level, whereas Apache Hudi delegated this functionality to its built-in upsert engine. The unified use of \textit{foreachBatch} ensured comparable execution boundaries and measurement granularity across all ingestion scenarios.
+
+
+\subsection{Metric Sampler}
+\label{sec:metric_sampler}
+
+To capture resource utilization and saturation metrics during streaming ingestion, a \textit{MetricsSampler} class was implemented. This operates independently from the ingestion logic and continuously monitors metrics throughout each benchmark run. All collected measurements are written incrementally to a CSV file at fixed intervals (default by every second), allowing analysis without interfering with the ingestion pipeline itself. The sampler focuses on four key dimensions that are particularly relevant for streaming lakehouse benchmarks: CPU utilization, memory consumption, object storage footprint and Kafka consumer lag. Each of these metrics captures a distinct aspect of system behavior and, when analyzed together, provides a holistic view of ingestion performance and stability. The implementation details for each metric dimension are discussed below.
+
+\textbf{CPU usage} is measured to quantify the computational cost of streaming ingestion under high input rates. Rather than relying on a single process-level measurement, the sampler explicitly tracks the Spark driver process as well as all child processes spawned by it. This approach is particularly necessary in local modes (see Figure \ref{fig:spark_session_init}), where Spark runs locally with as many worker threads as logical cores on the host machine \cite{apachesparkSubmittingApplications2026}. As a consequence, aggregated CPU usage may exceed 100 \%, which indicates concurrent execution across multiple cores.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def _get_spark_cpu_percent(self) -> float:
+    self._refresh_cpu_procs(prime=False)
+    total = 0.0
+    for pid, p in list(self._cpu_procs.items()):
+        try:
+            total += p.cpu_percent(interval=None)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            self._cpu_procs.pop(pid, None)
+    return total
+\end{lstlisting}
+\caption{CPU usage measurement for Spark driver and its child processes}
+\label{fig:cpu_usage_measurement}
+\end{figure}
+
+The measurement is implemented using the \textit{psutil} library, which provides low-level access to per-process resource statistics \cite{readthedocsincPsutilDocumentation2026}. The sampler maintains an internal registry of active processes and periodically refreshes this registry to account for newly spawned or terminated processes. CPU usage is obtained by polling each tracked process and summing their individual CPU utilization values into a single aggregate metric (see Figure~\ref{fig:cpu_usage_measurement}).
+
+\textbf{Memory usage} is captured at two complementary levels: overall system memory pressure and Spark-specific memory footprint. First, system-wide memory utilization can simply be obtained via \textit{psutil.virtual\_memory().percent}, providing a high-level view of how much \acs{RAM} is being consumed across all processes on the host machine \cite{readthedocsincPsutilDocumentation2026}. Second, the sampler computes the approximate \ac{RSS} of the Spark application by summing the RSS values of the driver process and all associated child processes. RSS is how much of a process's memory is actually loaded in physical RAM right now, whereas Virtual Memory Size is the total amount of memory the process could use \cite{edwardDifferenceResidentSet2025}. Here, the \textit{psutil.Process.memory\_info()} function from \textit{psutil} is used to retrieve per-process memory statistics \cite{readthedocsincPsutilDocumentation2026}
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def _get_spark_rss_bytes(self) -> int:
+    proc = psutil.Process()
+    total_rss = proc.memory_info().rss
+    for child in proc.children(recursive=True):
+        try:
+            total_rss += child.memory_info().rss
+        except psutil.NoSuchProcess:
+            pass
+    return total_rss
+\end{lstlisting}
+\caption{Spark RSS memory measurement}
+\label{fig:spark_rss_memory_measurement}
+\end{figure}
+
+To quantify \textbf{storage utilization}, the \textit{MetricsSampler} continuously measures object storage usage at the table level. This measurement is performed by querying the underlying object store in MinIO and summing the sizes of all objects associated with the target table. Storage usage is decomposed into three categories: total size, data-only size and metadata-only size. The classification logic is format-aware and distinguishes between data files and metadata artifacts. For example in the case of Delta Lake, data files are identified as Parquet files outside the \textit{\_delta\_log/} directory, while metadata files reside within this directory. Similar logic is applied for Apache Hudi and Iceberg, based on their respective storage layouts and metadata conventions. To understand the storage structure of each table format, including how data and metadata are organized, please refer to Section~\ref{sec:2.2_open_table_formats}.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def _include_object(self, object_name, object_to_measure) -> bool:
+    if object_to_measure == "all":
+        return True
+    if self.format_name == "delta":
+        if object_to_measure == "data_only":
+            return (
+                object_name.endswith(".parquet")
+                and "_delta_log/" not in object_name)
+        if object_to_measure == "metadata_only":
+            return "_delta_log/" in object_name
+    elif self.format_name == "hudi":
+        ...
+    elif self.format_name == "iceberg":
+        ...
+    return False
+\end{lstlisting}
+\caption{Mask function for object storage metric filtering}
+\label{fig:storage_metrics_filtering}
+\end{figure}
+
+\textbf{Consumer lag} in Apache Kafka describes the difference between the latest offset produced in a topic partition and the last offset consumed by a consumer, representing the number of messages waiting to be processed \cite{confluentMonitorConsumerLag2026a}. It is a key indicator of system saturation, as increasing consumer lag signals that consumers are unable to keep up with the incoming data rate due to performance bottlenecks. In this work, consumer lag is measured using Spark Structured Streaming progress information. As shown in Figure~\ref{fig:kafka_consumer_lag}, the implementation extracts the \textit{endOffset} values from the most recent micro-batch via \textit{lastProgress}, which represent the latest offsets consumed by the Spark application for each topic partition \cite{apachesparkQueryManagement2026}. These offsets are then compared against the current high watermark offsets obtained from Kafka, and the difference between the two is accumulated across all partitions of the monitored topic. The resulting value corresponds to the total number of messages that have been produced but not yet consumed, providing a direct and reliable indicator of processing backlog and system saturation.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def _get_kafka_lag(self) -> int:
+    progress = self.spark_query.lastProgress
+    sources = progress.get("sources")
+    end_offsets: dict[tuple[str, int], int] = {}
+    total_lag = 0
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        end = src.get("endOffset")
+        parsed = self._parse_kafka_offsets(end)
+        for (topic, partition), offset in parsed.items():
+            if topic == self.kafka_topic: # Keep only the topic we care about
+                end_offsets[(topic, partition)] = offset
+    for (topic, partition), consumed_offset in end_offsets.items():
+        tp = TopicPartition(topic, partition)
+        try:
+            low, high = self._consumer.get_watermark_offsets(tp, timeout=5)
+        except Exception:
+            continue
+        total_lag += max(0, high - consumed_offset)
+    return total_lag
+\end{lstlisting}
+\caption{Kafka consumer lag measurement}
+\label{fig:kafka_consumer_lag}
+\end{figure}
+
+
+In addition to system-level resource metrics sampled at fixed time intervals (CPU usage, memory consumption, storage footprint and Kafka consumer lag), the benchmark explicitly measures per-batch ingestion metrics at the level of Spark micro-batches. Specifically, three metrics collected are ingestion latency, throughput and error rate. As mentioned above, these metrics are computed inside the \textit{foreachBatch} execution path, ensuring that they reflect the behavior of successfully or unsuccessfully executed micro-batches. This distinction is essential, as per-batch metrics capture the operational characteristics of the streaming pipeline at which Spark performs scheduling, execution and state commitment. 
+
+As illustrated in Figure~\ref{fig:batch_metric_logging}, \textbf{latency} is computed as an end-to-end metric by leveraging the Kafka message timestamp, which is attached to each record as \textit{event\_time} at ingestion. For each micro-batch, the processing time at the driver is compared against the original event time of each record, and the average latency across all records in the batch is calculated. Throughput is derived on a per-batch basis as the number of records processed divided by the batch execution duration. By normalizing the processed record count by the batch runtime, the resulting throughput metric reflects the effective processing capacity of the system in records per second and allows performance comparisons across batches with different execution times.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def log_batch_metrics(batch_df, batch_id, output_path, batch_start_ts):
+    now = time.time()
+    batch_duration_sec = (now - batch_start_ts)
+    latency_df = batch_df.withColumn(
+        "latency_sec", lit(now) - col("event_time").cast("double"))
+    row = latency_df.select(avg("latency_sec")).first()
+    avg_latency = row[0]
+    record_count = batch_df.count()
+    if batch_duration_sec > 0:
+        throughput_rps = record_count / batch_duration_sec
+    else:
+        throughput_rps = 0.0
+\end{lstlisting}
+\caption{Per-batch metric logging function for latency and throughput measurement}
+\label{fig:batch_metric_logging}
+\end{figure}
+
+In addition, error rates are tracked during the batch write phase, as shown in Figure~\ref{fig:error_rate_tracking}. Rather than counting individual record-level failures, failures are defined at the batch level. A batch is considered failed if an exception occurs during its write or reconciliation phase. Two counters are maintained: the total number of processed batches and the number of failed batches. These counters are updated in a thread-safe manner using "lock" to ensure that only one thread can update the batch statistics at a time \cite{divakaranPythonThreadSafety2026}. The error rate is then computed as the ratio of failed batches to total batches, providing a high-level view of ingestion reliability and stability over time.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+batch_stats = {"total": 0, "failed": 0}
+batch_lock = threading.Lock()
+def _write_with_metrics(batch_df, batch_id):
+    with batch_lock:
+        batch_stats["total"] += 1
+    try:
+        batch_df.write.format(format_name)  .options(**write_options)...
+        log_batch_metrics(batch_df, batch_id, output_path) # Log metrics
+    except Exception as e:
+        with batch_lock:
+            batch_stats["failed"] += 1
+        raise
+
+\end{lstlisting}
+\caption{Error rate tracking in per-batch ingestion function}
+\label{fig:error_rate_tracking}
+\end{figure}
+
+As mentioned in Chapter \ref{chapter:methodology} \nameref{chapter:methodology}, this study evaluates the temporal stability of streaming ingestion using the Stability Degradation Rate (SDR) metric adopted from the LST-Bench framework. This will be computed in a post-processing step after collecting all per-batch latency measurements using the Formular \ref{eq:stability_degradation_metric}. Together, these per-batch metrics complement the interval-based resource utilization measurements to provide a comprehensive and well-rounded assessment of the system.
+
+\section{Calibration Test}
+\label{sec:calibration_test}
+
+Before evaluating sustained streaming performance, a calibration test is conducted to establish a baseline ingestion profile for each table format and workload configuration. The purpose of this test is to measure the maximum achievable ingestion throughput when processing a fixed and finite dataset without ongoing data arrival, which is subsequently used to select realistic input rates for the main benchmarking scenarios. The calibration procedure begins by resetting the experimental environment to ensure reproducibility. The object storage bucket in MinIO is recreated, thereby removing any residual data or metadata from previous runs. Next, a predefined number of records (\textit{count}) is preloaded into Kafka using a Python-based producer. For this benchmark, the chosen number of records is one million. All are produced before the Spark streaming query is started, guaranteeing that the dataset is fully available in Kafka at query initialization time.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def orchestrate(format_name: str, count: int, workload: str, optimized: bool):
+    # 1) Recreate MinIO bucket
+    create_minio_bucket(bucket_name)
+    # 2) Start Kafka producer + Preload N=count records
+    producer = WebSalesKafkaProducer(settings.KAFKA_BOOTSTRAP, kafka_topic)
+    producer.produce_from_file(Path("data/raw/web_sales.dat"), count)
+    # 3) Start Spark session
+    spark = get_spark_session(
+        app_name="BenchmarkA",
+        iceberg_warehouse=f"s3a://{bucket_name}/iceberg")
+    # 4) Choose ingestor and initialize empty table
+    if format_name == "delta":
+        ingestor = DeltaIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name, optimized=optimized)
+    elif ...
+    ingestor.initialize_table()
+    # 5) Read Kafka stream and parse JSON
+    reader = (
+        spark.readStream
+        .format("kafka")
+        .option("kafka.bootstrap.servers", settings.KAFKA_BOOTSTRAP)
+        .option("subscribe", kafka_topic)
+        .option("startingOffsets", "earliest"))
+    parsed_stream = reader.load().select(
+        from_json(col("value").cast("string"), WEB_SALES_SCHEMA).alias("data")
+    ).select("data.*")
+    # 6) Run ingestion with metrics sampling
+    query = build_available_now_query(parsed_stream, ingestor, workload)
+    sampler = MetricsSampler(output_path=output_path, interval=1.0)
+    sampler.start()
+    query.awaitTermination()
+    sampler.stop()
+    # 7) Report metrics...
+
+\end{lstlisting}
+\caption{Calibration test for all three table formats}
+\label{fig:calibration_test_code}
+\end{figure}
+
+After data preloading, a Spark session is initialized and the target table is created in empty form using the format-specific ingestor. The table initialization step also applies optional format-specific optimizations when enabled, allowing the calibration test to reflect both default and tuned configurations. A critical configuration choice in the calibration test is the use of \textit{startingOffsets = "earliest"} when defining the Kafka source. This setting instructs Spark Structured Streaming to consume all historical records available in the topic, including those produced before the streaming query was started \cite{apachesparkStructuredStreamingKafka2026}. This behavior is essential for the calibration scenario, as it guarantees that the complete preloaded dataset is ingested exactly once. The Kafka records are deserialized into the application schema and forwarded to the ingestion pipeline without any per-record transformation logic beyond parsing. The streaming query is then executed using an \textit{available-now} trigger, which instructs Spark to process all available data in Kafka and terminate automatically once the topic has been fully consumed \cite{apachesparkInputOutput2026}. Upon query termination, the sampler is stopped and aggregate ingestion statistics are computed. These include the total number of records ingested, total ingestion time, throughput in records per second and data throughput in megabytes per second based on the final table size. The following table summarizes the calibration results for all three table formats under both insert and upsert workloads, using default for COW strategy and optimized configurations for MOR strategy after three repeated runs each.
+
+\begin{table}[H]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tabular}{l l l r r r}
+\toprule
+    \textbf{Workload} & \textbf{Optimized} & \textbf{Format} & \textbf{Throughput (RPS)} & \textbf{Throughput (MB/s)} & \textbf{Duration (s)} \\
+    \midrule
+    
+    % --- INSERT WORKLOAD ---
+    \multirow{6}{*}{Insert} 
+        & \multirow{3}{*}{False} 
+            & Delta   & 52,118.32 & 3.41 & 19.22 \\
+        & & Hudi    & 29,754.76 & 2.59 & 35.36 \\
+        & & Iceberg & 62,819.18 & 3.15 & 16.31 \\
+        \cmidrule{2-6}
+        & \multirow{3}{*}{True} 
+            & Delta   & 60,286.08 & 3.95 & 16.69 \\
+        & & Hudi    & 28,790.13 & 2.56 & 37.41 \\
+        & & Iceberg & 58,357.44 & 2.93 & 17.97 \\
+    \midrule
+    
+    % --- UPSERT WORKLOAD ---
+    \multirow{6}{*}{Upsert} 
+        & \multirow{3}{*}{False} 
+            & Delta   & 38,027.53 & 2.49 & 27.00 \\
+        & & Hudi    & 24,000.88 & 2.21 & 41.72 \\
+        & & Iceberg & 38,927.26 & 2.82 & 26.04 \\
+        \cmidrule{2-6}
+        & \multirow{3}{*}{True} 
+            & Delta   & 47,751.06 & 3.12 & 21.28 \\
+        & & Hudi    & 25,005.58 & 2.30 & 40.66 \\
+        & & Iceberg & 41,155.39 & 2.92 & 25.06 \\
+        
+    \bottomrule
+\end{tabular}
+}
+\caption{Calibration Test Results for Delta Lake, Apache Hudi and Apache Iceberg}
+\label{tab:calibration_test_results}
+\end{table}
+
+\section{Benchmark Scenario}
+\label{sec:benchmark_scenario}
+
+While the calibration test establishes an upper bound on ingestion capacity under idealized conditions, the benchmark scenario is designed to evaluate sustained streaming performance under continuous load. This is the main benchmarking scenario of this thesis, which emulates a realistic streaming workload with ongoing data arrival from Kafka over a predefined duration. The benchmark procedure begins similarly to the calibration test by resetting the experimental environment and initializing a Spark session. However, a key methodological difference lies in how data is produced into Kafka. During calibration, a Python-based Kafka producer using the Confluent Kafka client library is sufficient because throughput requirements are irrelevant when preloading data. In the benchmark scenario, significantly higher and sustained production rates are required to stress the ingestion pipeline. Empirical testing showed that the Python producer could not reliably reach or maintain high target rates (e.g., tens of thousands of records per second). Consequently, this scenario employs Kafka's native kafka-producer-perf-test.sh tool, executed directly inside the broker container \cite{fineHandsTuningApache2026}. 
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[language=Python]
+def start_kafka_perf_test_with_payload(topic: str, num_records: int, throughput: int, payload_file_in_container: str, broker_container: str = "broker"):
+    cmd = [
+        "docker", "exec", broker_container,
+        "/opt/kafka/bin/kafka-producer-perf-test.sh",
+        "--topic", topic,
+        "--num-records", str(num_records),
+        "--throughput", str(throughput),
+        "--payload-file", payload_file_in_container,
+        "--producer-props", "bootstrap.servers=localhost:9092"]
+    return subprocess.Popen(cmd)
+
+def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, optimized: bool):
+    # 1) - 4) Same as calibration test
+    # 5) Read from Kafka stream and parse JSON
+    reader = (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", settings.KAFKA_BOOTSTRAP)
+        .option("subscribe", kafka_topic)
+        .option("startingOffsets", "latest"))
+    raw_stream = reader.load()
+    parsed_stream = (...)
+    # 6) Start ingestion + metrics sampling
+    query = build_streaming_query(...)
+    sampler = MetricsSampler(output_path, interval=1.0)
+    sampler.start()
+    kafka_proc = start_kafka_perf_test_with_payload(
+        topic=kafka_topic,
+        num_records=rate * duration_min * 60,
+        throughput=rate,
+        payload_file_in_container="/tmp/web_sales_small.jsonl")
+    time.sleep(duration_min * 60)
+    if kafka_proc.poll() is None: # stop producer if still running
+        kafka_proc.terminate()
+        kafka_proc.wait()
+    query.processAllAvailable() # Let Spark consume & commit everything
+    query.stop()
+    sampler.stop()
+    # 7) Report metrics...
+\end{lstlisting}
+\caption{Main benchmark scenario implementation for all three table formats}
+\label{fig:benchmark_scenario_code}
+\end{figure}
+
+From a streaming configuration perspective, the benchmark scenario also differs in its Kafka consumption semantics. The Spark Structured Streaming job is configured with \textit{startingOffsets = "latest"}, ensuring that ingestion begins only from records produced during the benchmark window \cite{apachesparkStructuredStreamingKafka2026}. This avoids replaying historical data and guarantees that all measured metrics reflect the behavior under controlled load. The producer is executed concurrently with the Spark streaming query for a fixed duration, after which production is stopped and Spark is allowed to consume and commit all remaining messages via \textit{processAllAvailable()} \cite{apachesparkQueryManagement2026}. This explicit drain phase ensures that the benchmark accounts for delayed processing effects without conflating them with new arrivals.
+
+Based on the calibration results presented in Table \ref{tab:calibration_test_results}, four distinct load levels are suggested for the main benchmark scenario to systematically evaluate ingestion behavior under increasing pressure. Unlike the calibration test, which measures maximum achievable throughput in isolation, the benchmark scenario focuses on sustained streaming performance, saturation effects and long-term stability. The load levels are derived conservatively from the weakest observed calibrated throughput (Apache Hudi upsert), ensuring that all formats are subjected to comparable stress conditions. The low-load configuration (5,000 rps) operates well below all calibrated maxima and serves as a baseline for stable ingestion with minimal consumer lag. The medium-load configuration (20,000 rps) corresponds approximately to the peak throughput of the weakest format and represents a realistic upper bound for sustained operation. The high-load configuration (40,000 rps) exceeds the ingestion capacity of some formats and is intended to trigger backlog growth and increasing latency. Finally, the burst-load configuration (70,000 rps) intentionally overloads the ingestion pipeline to assess failure behavior, error rates and recovery characteristics under extreme conditions.

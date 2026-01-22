@@ -42,7 +42,7 @@ In order to systematically evaluate the ingestion performance and stability of d
   \item \textbf{Ingestion Throughput (Traffic):} Measured in records per second (rps) and megabytes per second (MB/s), representing the system's processing rate. 
   \item \textbf{Error Rate (Errors):} The percentage of failed ingestion attempts over the total number of attempts, indicating reliability under load.
   \item \textbf{CPU, Memory and Storage Usage (Utilization):} The average CPU load, the total disk space consumed during the test, and storage utilization of the table, including data files, transaction logs and metadata.
-  \item \textbf{Kafka Consumer Lag (Saturation):} The delay between the production and consumption of messages in the Kafka topic \cite{confluentMonitorConsumerLag2026}. Even if CPU and memory utilization are within limits, a growing consumer lag indicates that the table format's write operation is slower than the rate of incoming data, effectively saturating the ingestion pipeline.
+  \item \textbf{Kafka Consumer Lag (Saturation):} The delay between the production and consumption of messages in the Kafka topic \cite{confluentMonitorConsumerLag2026a}. Even if CPU and memory utilization are within limits, a growing consumer lag indicates that the table format's write operation is slower than the rate of incoming data, effectively saturating the ingestion pipeline.
 \end{itemize}
 
 Beyond immediate processing performance, streaming architectures must be evaluated on their long-term sustainability and storage impact. To systematically quantify the stability of the ingestion process over time, this study adopts the Stability Degradation Rate ($S_{DR}$) metric from the LST-Bench framework \cite{camacho-rodriguezLSTBenchBenchmarkingLogStructured2024}. While the original framework defines $M$ as a generic performance indicator, this thesis specifically applies the metric to Ingestion Latency. The metric is calculated as follows:
@@ -59,55 +59,52 @@ Beyond immediate processing performance, streaming architectures must be evaluat
   \item $S_{DR}$ quantifies the change in latency per interval. An $S_{DR}$ value near zero indicates a stable system. A positive value ($S_{DR} > 0$) signifies performance degradation, where latency consistently increases over time
 \end{itemize}\noindent
 
-\section{Experimental Scenarios - TO BE ADJUSTED}
+\section{Experimental Scenarios}
 \label{sec:4.1_experimental_scenarios}
-% INSERT vs UPSERT
-To empirically evaluate the metrics of the selected open table formats mentioned in the last section, this study employs a experimental design with two phases. Since distinct metrics require contradictory workload behaviors: measuring maximum throughput requires system saturation, while measuring stability requires running below saturation limits, the experiments are divided into a \textit{Throughput Phase} (\textbf{Scenario A: Maximum Throughput Test}) and a \textit{Stability Phase} (\textbf{Scenario B: Long-Running Stability Test}). Furthermore, to isolate the impact of the ingestion-time optimization flags discussed in Section \ref{sec:4.2_configuration_strategy}, each scenario is executed twice for every table format: The format deployed with "out-of-the-box" default settings and deployed with optimization configuration flags.
+To empirically evaluate the ingestion performance, stability, and resource behavior of the selected open table formats, this study adopts a two-phase experimental design: a \textit{calibration phase} (\textbf{Scenario A}) and a \textit{benchmark phase} (\textbf{Scenario B}). Both scenarios are executed for each table format (Delta Lake, Apache Hudi, and Apache Iceberg) and for both workload types (insert and upsert). In addition, each configuration is evaluated twice: once using the default, out-of-the-box configuration as COW strategy and once with MOR strategy with ingestion-time optimization flags enabled, as described in Section~\ref{sec:4.2_configuration_strategy}. This design isolates the impact of optimization settings while ensuring comparability across formats and workloads.
 
-\textbf{Scenario A} is designed to stress-test the ingestion engine and determine the absolute physical limits of the table format.
-
+\textbf{Scenario A} serves as a calibration test and is designed to determine the maximum achievable ingestion throughput of each table format under idealized conditions. The purpose of this scenario is not to model realistic streaming behavior, but to establish an empirical upper bound on ingestion capacity that can later be used to derive meaningful input rates for the main benchmark. In this scenario, Kafka is pre-loaded with a fixed and finite dataset before ingestion begins. Spark is configured to consume the entire topic as fast as the available hardware and storage backend allow, without any artificial rate limiting or trigger intervals. By processing a closed workload with no concurrent data arrival, the measured throughput reflects the physical ingestion limits of the table format. The primary metrics of Scenario A are as follows:
 \begin{itemize}
-    \item \textbf{Kafka State:} Pre-loaded with 10 million records (approx. 5--10 GB) prior to execution.
-    \item \textbf{Ingestion Configuration:} Spark is configured to process data as rapidly as hardware permits until the queue is empty.
-    \item \textbf{Key Metrics Captured:}
-    \begin{itemize}
-        \item \textbf{Ingestion Throughput (Traffic):} This will be calculated as $Total Records / Total Time$ or $Total Megabytes / Total Time$.
-    \end{itemize}
+\item \textbf{Maximum Ingestion Throughput (Traffic):} Computed as the total number of ingested records or bytes divided by the total ingestion time.
 \end{itemize}
 
-\textbf{Scenario B} simulates a realistic, continuous production stream. It is designed to expose performance degradation and metadata scalability issues that typically emerge only after thousands of commits.
+\textbf{Scenario B} represents the main benchmark scenario and is designed to evaluate ingestion behavior under sustained streaming conditions. Unlike the calibration test, data is produced continuously during ingestion, and the system must process incoming records while managing ongoing commits, metadata growth and resource contention. Kafka producers generate records at a fixed rate for a predefined duration. Multiple load levels (low, medium, high and burst) are derived directly from the calibration results of Scenario A. The key characteristics of Scenario B are as follows:
 
 \begin{itemize}
-    \item \textbf{Kafka State:} A parallel generator continuously pushes data at a \textbf{fixed rate} at around 50\% of the max throughput determined in Scenario A to ensure the system operates below its saturation point.
-    \item \textbf{Ingestion Configuration:} Spark uses a fixed trigger interval.
-    \item \textbf{Key Metrics Captured:}
-    \begin{itemize}
-        \item \textbf{End-to-End Latency:} The processing duration of every micro-batch is recorded. In a healthy system, this trend line should remain flat.
-        \item \textbf{Stability Degradation Rate ($S_{DR}$):} Calculated using Eq. \ref{eq:stability_degradation_metric}. A value of $S_{DR} > 0$ confirms that the table format is degrading as the dataset grows.
-        \item \textbf{Kafka Consumer Lag:} The critical health check. Since input is fixed, monotonically increasing lag indicates that metadata overhead is reducing the system's effective capacity.
-        \item \textbf{Storage Usage \& File Count:} Measured at the end of the run to quantify the "Small File Problem". A high file count here correlates with future query performance degradation.
-    \end{itemize}
+\item \textbf{Kafka State:} A continuous producer injects records into Kafka at a fixed rate for the duration of the experiment. Input rates are selected based on the calibrated maximum throughput.
+\item \textbf{Ingestion Configuration:} Spark Structured Streaming consumes data using micro-batch execution, with ingestion logic implemented via \textit{foreachBatch} to support both insert and upsert workloads while enabling per-batch metric collection.
+\item \textbf{Key Metrics Captured:}
+\begin{itemize}
+\item \textbf{End-to-End Latency:} Measured per micro-batch as the time difference between Kafka message creation and successful write to the table format.
+\item \textbf{Ingestion Throughput:} Derived from per-batch record counts and processing durations.
+\item \textbf{Error Rate:} Computed as the fraction of failed micro-batches over the total number of attempted batches.
+\item \textbf{Kafka Consumer Lag (Saturation):} Used as the primary indicator of ingestion backlog and saturation, capturing whether the system can keep up with the incoming data rate.
+\item \textbf{Resource Utilization:} CPU usage, memory consumption, and object storage footprint are sampled periodically during execution.
+\item \textbf{Stability Degradation Rate:} Computed over consecutive micro-batches to quantify latency drift over time.
+\end{itemize}
 \end{itemize}
 
-The relationship between the experimental scenarios, the configuration strategies, and the target metrics is summarized in Table \ref{tab:experiment_matrix}.
+In short, the results of Scenario A provide an empirical throughput baseline for each format and workload. These baselines are subsequently used to define the input rates for Scenario B, avoiding arbitrary or speculative workload parameter choices. 
 
-\begin{table}[H]
-\centering
-\begin{tabularx}{\textwidth}{|
-  >{\raggedright\arraybackslash\hsize=0.7\hsize}X|
-  >{\raggedright\arraybackslash\hsize=1.0\hsize}X|
-  >{\raggedright\arraybackslash\hsize=0.9\hsize}X|
-  >{\raggedright\arraybackslash\hsize=1.4\hsize}X|}
-\hline
-\textbf{Metric Category} & \textbf{Target Metric} & \textbf{Scenario} & \textbf{Success Criteria} \\ \hline
-Traffic & Ingestion Throughput & Scenario A & Higher is better \\ \hline
-Latency & End-to-End Latency & Scenario B & Lower is better \\ \hline
-Stability & Stability Rate ($S_{DR}$) & Scenario B & $S_{DR} \approx 0$ (No degradation) \\ \hline
-Saturation & Kafka Consumer Lag & Scenario B & Constant/Flat \\ \hline
-Errors & Error Rate & Scenario A \& B & 0\% failed batches \\ \hline
-Utilization & Storage/File Count & Scenario B & Fewer, larger files \\ \hline
-Utilization & CPU/Memory Usage & Scenario A & Lower usage per record \\ \hline
-\end{tabularx}
-\caption{Mapping of Metrics to Experimental Scenarios}
-\label{tab:experiment_matrix}
-\end{table}
+% The relationship between the experimental scenarios, the configuration strategies, and the target metrics is summarized in Table \ref{tab:experiment_matrix}.
+
+% \begin{table}[H]
+% \centering
+% \begin{tabularx}{\textwidth}{|
+%   >{\raggedright\arraybackslash\hsize=0.7\hsize}X|
+%   >{\raggedright\arraybackslash\hsize=1.0\hsize}X|
+%   >{\raggedright\arraybackslash\hsize=0.9\hsize}X|
+%   >{\raggedright\arraybackslash\hsize=1.4\hsize}X|}
+% \hline
+% \textbf{Metric Category} & \textbf{Target Metric} & \textbf{Scenario} & \textbf{Success Criteria} \\ \hline
+% Traffic & Ingestion Throughput & Scenario A & Higher is better \\ \hline
+% Latency & End-to-End Latency & Scenario B & Lower is better \\ \hline
+% Stability & Stability Rate ($S_{DR}$) & Scenario B & $S_{DR} \approx 0$ (No degradation) \\ \hline
+% Saturation & Kafka Consumer Lag & Scenario B & Constant/Flat \\ \hline
+% Errors & Error Rate & Scenario A \& B & 0\% failed batches \\ \hline
+% Utilization & Storage/File Count & Scenario B & Fewer, larger files \\ \hline
+% Utilization & CPU/Memory Usage & Scenario A & Lower usage per record \\ \hline
+% \end{tabularx}
+% \caption{Mapping of Metrics to Experimental Scenarios}
+% \label{tab:experiment_matrix}
+% \end{table}
