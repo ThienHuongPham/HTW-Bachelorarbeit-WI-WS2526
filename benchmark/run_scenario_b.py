@@ -128,7 +128,7 @@ def build_streaming_query(
 
     if workload == "insert":
         if format_name == "hudi":
-            write_options["hoodie.datasource.write.operation"] = "insert"
+            write_options["hoodie.datasource.write.operation"] = "bulk-insert"
         def _insert_with_metrics(batch_df, batch_id):
             if batch_df.rdd.isEmpty():
                 return

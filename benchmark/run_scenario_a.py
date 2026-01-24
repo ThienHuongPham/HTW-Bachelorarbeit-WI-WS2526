@@ -45,7 +45,7 @@ def build_available_now_query(
     if workload == "insert":
         print(f"--- INSERT workload ({format_name}) ---")
         if format_name == "hudi":
-            write_options["hoodie.datasource.write.operation"] = "insert"
+            write_options["hoodie.datasource.write.operation"] = "bulk_insert"
         query = (
             parsed_stream.writeStream
             .format(format_name)
