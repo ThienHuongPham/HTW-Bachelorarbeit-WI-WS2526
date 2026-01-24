@@ -17,16 +17,16 @@ Acknowledging the converging trends of increasing demand for real-time analytics
 
 \section{Objectives}
 
-As discussed in Chapter \ref{chapter:related_works} (\nameref{chapter:related_works}), a significant gap exists in the empirical understanding of open table formats under continuous, micro-batch ingestion. Existing benchmarks predominantly focus on static batch performance or utilize out-of-the-box configurations that fail to reflect the operational reality of production streaming. Consequently, the critical trade-offs between ingestion latency, resource efficiency and long-term storage stability, particularly regarding the "Small File Problem", remain under-explored.
+As discussed in Chapter \ref{chapter:related_works} (\nameref{chapter:related_works}), a significant gap exists in the empirical understanding of open table formats under continuous, micro-batch ingestion. Existing benchmarks predominantly focus on static batch performance that fail to reflect the operational reality of production streaming. Consequently, the critical trade-offs among ingestion latency, resource efficiency and long-term stability, particularly regarding the "Small File Problem", remain under-explored.
 
-The primary objective of this thesis is to address these limitations by designing, implementing and evaluating a reproducible streaming benchmark for open table formats in an on-premises environment. The study focuses on the three industry-standard formats: Apache Hudi, Delta Lake, and Apache Iceberg. To achieve this, a prototype data lakehouse is constructed leveraging Apache Kafka and Spark Structured Streaming, simulating a high-velocity workload typical of modern IoT, e-commerce or financial platforms. To precisely quantify the performance characteristics of each format, this study aims to investigate the following key performance indicators:
+The primary objective of this thesis is to address these limitations by designing, implementing and evaluating a reproducible streaming benchmark for open table formats in an on-premises environment. The study focuses on the three open table formats: Apache Hudi, Delta Lake and Apache Iceberg. To achieve this, a prototype data lakehouse is constructed leveraging Apache Kafka and Spark Structured Streaming, simulating a high-velocity workload typical of modern IoT, e-commerce or financial platforms. To precisely quantify the performance characteristics of each format, this study aims to investigate the following key performance indicators:
 
 \begin{itemize}
     \item \textbf{Ingestion Throughput \& Latency:} 
-    To quantify the speed limit and responsiveness of each format. This objective involves measuring the peak rows per second (Throughput) achievable under saturation and the end-to-end time between event arrival and query availability (Latency).
+    To quantify the speed limit and responsiveness of each format. This objective involves measuring the peak rows per second and the end-to-end time between event arrival and query availability.
   
     \item \textbf{System Stability \& Saturation:} 
-    To evaluate whether the formats can sustain a fixed input rate in a long run without collapsing under metadata overhead. This is assessed by monitoring Kafka Consumer Lag and Out-of-Memory exceptions occurring during the ingestion process.
+    To evaluate whether the formats can sustain a fixed input rate in a long run without collapsing under overhead. This is assessed by monitoring Kafka Consumer Lag occurring during the ingestion process.
     
     \item \textbf{Performance Degradation:} 
     To determine the long-term sustainability of the system. The objective is to calculate the Stability Degradation Rate to observe how significantly performance decays as the table history grows, which will be defined later in Chapter \ref{chapter:methodology} (\nameref{chapter:methodology}).
@@ -34,6 +34,8 @@ The primary objective of this thesis is to address these limitations by designin
     \item \textbf{Resource \& Storage Efficiency:} 
     To analyze the computational cost of during ingestion process. This objective compares the resource utilization (CPU and Memory) and storage overhead among the different table formats.
 \end{itemize}
+
+In addition to comparing the three open table formats at a high level, the benchmark further differentiates between their internal write and storage strategies. In particular, the evaluation contrasts Copy-on-Write and Merge-on-Read configurations; insert and upsert workloads to reflect common real-world scenarios. By combining these dimensions, the benchmark provides a comprehensive view of how table format design choices influence performance, resource utilization and system stability in streaming environments.
 
 \section{Thesis Structure}
 \label{sec:thesis_structure}

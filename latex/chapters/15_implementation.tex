@@ -407,7 +407,7 @@ def log_batch_metrics(batch_df, batch_id, output_path, batch_start_ts):
 \label{fig:batch_metric_logging}
 \end{figure}
 
-In addition, error rates are tracked during the batch write phase, as shown in Figure~\ref{fig:error_rate_tracking}. Rather than counting individual record-level failures, failures are defined at the batch level. A batch is considered failed if an exception occurs during its write or reconciliation phase. Two counters are maintained: the total number of processed batches and the number of failed batches. These counters are updated in a thread-safe manner using "lock" to ensure that only one thread can update the batch statistics at a time \cite{divakaranPythonThreadSafety2026}. The error rate is then computed as the ratio of failed batches to total batches, providing a high-level view of ingestion reliability and stability over time.
+In addition, \textbf{error rates} are tracked during the batch write phase, as shown in Figure~\ref{fig:error_rate_tracking}. Rather than counting individual record-level failures, failures are defined at the batch level. A batch is considered failed if an exception occurs during its write or reconciliation phase. Two counters are maintained: the total number of processed batches and the number of failed batches. These counters are updated in a thread-safe manner using "lock" to ensure that only one thread can update the batch statistics at a time \cite{divakaranPythonThreadSafety2026}. The error rate is then computed as the ratio of failed batches to total batches, providing a high-level view of ingestion reliability and stability over time.
 
 \begin{figure}[H]
 \centering
@@ -430,12 +430,12 @@ def _write_with_metrics(batch_df, batch_id):
 \label{fig:error_rate_tracking}
 \end{figure}
 
-As mentioned in Chapter \ref{chapter:methodology} \nameref{chapter:methodology}, this study evaluates the temporal stability of streaming ingestion using the Stability Degradation Rate (SDR) metric adopted from the LST-Bench framework. This will be computed in a post-processing step after collecting all per-batch latency measurements using the Formular \ref{eq:stability_degradation_metric}. Together, these per-batch metrics complement the interval-based resource utilization measurements to provide a comprehensive and well-rounded assessment of the system.
+As mentioned in Chapter \ref{chapter:methodology} \nameref{chapter:methodology}, this study evaluates the temporal stability of streaming ingestion using the \textbf{Stability Degradation Rate} metric adopted from the LST-Bench framework. This will be computed in a post-processing step after collecting all per-batch latency measurements using the Formular \ref{eq:stability_degradation_metric}. Together, these per-batch metrics complement the interval-based resource utilization measurements to provide a comprehensive and well-rounded assessment of the system.
 
 \section{Calibration Test}
 \label{sec:calibration_test}
 
-Before evaluating sustained streaming performance, a calibration test is conducted to establish a baseline ingestion profile for each table format and workload configuration. The purpose of this test is to measure the maximum achievable ingestion throughput when processing a fixed and finite dataset without ongoing data arrival, which is subsequently used to select realistic input rates for the main benchmarking scenarios. The calibration procedure begins by resetting the experimental environment to ensure reproducibility. The object storage bucket in MinIO is recreated, thereby removing any residual data or metadata from previous runs. Next, a predefined number of records (\textit{count}) is preloaded into Kafka using a Python-based producer. For this benchmark, the chosen number of records is one million. All are produced before the Spark streaming query is started, guaranteeing that the dataset is fully available in Kafka at query initialization time.
+Before evaluating sustained streaming performance, a calibration test is conducted to establish a baseline ingestion profile for each table format and workload configuration. The purpose of this test is to measure the maximum achievable ingestion throughput when processing a fixed and finite dataset without ongoing data arrival, which is subsequently used to select realistic input rates for the main benchmarking scenarios. The calibration procedure begins by recreating the object storage bucket in MinIO, thereby removing any residual data or metadata from previous runs. Next, a predefined number of records (\textit{count}) is preloaded into Kafka using a Python-based producer. All are produced before the Spark streaming query is started, guaranteeing that the dataset is fully available in Kafka at query initialization time.
 
 \begin{figure}[H]
 \centering
@@ -480,22 +480,24 @@ def orchestrate(format_name: str, count: int, workload: str, optimized: bool):
 
 After data preloading, a Spark session is initialized and the target table is created in empty form using the format-specific ingestor. The table initialization step also applies optional format-specific optimizations when enabled, allowing the calibration test to reflect both default and tuned configurations. A critical configuration choice in the calibration test is the use of \textit{startingOffsets = "earliest"} when defining the Kafka source. This setting instructs Spark Structured Streaming to consume all historical records available in the topic, including those produced before the streaming query was started \cite{apachesparkStructuredStreamingKafka2026}. This behavior is essential for the calibration scenario, as it guarantees that the complete preloaded dataset is ingested exactly once. The Kafka records are deserialized into the application schema and forwarded to the ingestion pipeline without any per-record transformation logic beyond parsing. The streaming query is then executed using an \textit{available-now} trigger, which instructs Spark to process all available data in Kafka and terminate automatically once the topic has been fully consumed \cite{apachesparkInputOutput2026}. Upon query termination, the sampler is stopped and aggregate ingestion statistics are computed. These include the total number of records ingested, total ingestion time, throughput in records per second and data throughput in megabytes per second based on the final table size. The following table summarizes the calibration results for all three table formats under both insert and upsert workloads, using default for COW strategy and optimized configurations for MOR strategy after three repeated runs each.
 
+%explaing result + how many times
+
 \begin{table}[H]
 \centering
 \resizebox{\textwidth}{!}{
 \begin{tabular}{l l l r r r}
 \toprule
-    \textbf{Workload} & \textbf{Optimized} & \textbf{Format} & \textbf{Throughput (RPS)} & \textbf{Throughput (MB/s)} & \textbf{Duration (s)} \\
+    \textbf{Workload} & \textbf{Strategy} & \textbf{Format} & \textbf{Throughput (RPS)} & \textbf{Throughput (MB/s)} & \textbf{Duration (s)} \\
     \midrule
     
     % --- INSERT WORKLOAD ---
     \multirow{6}{*}{Insert} 
-        & \multirow{3}{*}{False} 
+        & \multirow{3}{*}{COW} 
             & Delta   & 52,118.32 & 3.41 & 19.22 \\
         & & Hudi    & 29,754.76 & 2.59 & 35.36 \\
         & & Iceberg & 62,819.18 & 3.15 & 16.31 \\
         \cmidrule{2-6}
-        & \multirow{3}{*}{True} 
+        & \multirow{3}{*}{MOR} 
             & Delta   & 60,286.08 & 3.95 & 16.69 \\
         & & Hudi    & 28,790.13 & 2.56 & 37.41 \\
         & & Iceberg & 58,357.44 & 2.93 & 17.97 \\
@@ -503,12 +505,12 @@ After data preloading, a Spark session is initialized and the target table is cr
     
     % --- UPSERT WORKLOAD ---
     \multirow{6}{*}{Upsert} 
-        & \multirow{3}{*}{False} 
+        & \multirow{3}{*}{COW} 
             & Delta   & 38,027.53 & 2.49 & 27.00 \\
         & & Hudi    & 24,000.88 & 2.21 & 41.72 \\
         & & Iceberg & 38,927.26 & 2.82 & 26.04 \\
         \cmidrule{2-6}
-        & \multirow{3}{*}{True} 
+        & \multirow{3}{*}{MOR} 
             & Delta   & 47,751.06 & 3.12 & 21.28 \\
         & & Hudi    & 25,005.58 & 2.30 & 40.66 \\
         & & Iceberg & 41,155.39 & 2.92 & 25.06 \\
