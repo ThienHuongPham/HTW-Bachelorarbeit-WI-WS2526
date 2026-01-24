@@ -227,6 +227,15 @@ class IcebergIngestor(LakehouseIngestor):
                     'write.merge.mode'  = 'merge-on-read'
                 )
             """)
+        else:
+            self.spark.sql(f"""
+                ALTER TABLE {self.table_path} SET TBLPROPERTIES (
+                    'format-version' = '2',
+                    'write.delete.mode' = 'copy-on-write',
+                    'write.update.mode' = 'copy-on-write',
+                    'write.merge.mode'  = 'copy-on-write'
+                )
+            """)
     
     def read_table_df(self):
         return self.spark.read.format("iceberg").load(self.table_path)
