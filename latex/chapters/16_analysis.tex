@@ -1,0 +1,55 @@
+% !TEX root = ../thesis.tex
+\chapter{Evaluation and Results}
+\label{chapter:analysis}
+
+\section{Calibration Test Results}
+\label{section:calibration_test_results}
+
+The following table summarizes the calibration results for all three table formats under both insert and upsert workloads, using default for COW strategy and optimized configurations for MOR strategy after five repeated runs each.
+
+\begin{table}[H]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tabular}{l l l r r r}
+\toprule
+    \textbf{Workload} & \textbf{Strategy} & \textbf{Format} & \textbf{Throughput (RPS)} & \textbf{Throughput (MB/s)} & \textbf{Duration (s)} \\
+    \midrule
+    
+    % --- INSERT WORKLOAD ---
+    \multirow{6}{*}{Insert} 
+        & \multirow{3}{*}{COW} 
+          & Delta   & 52,118.32 & 3.41 & 19.22 \\
+        & & Hudi    & 50,468.01 & 3.16 & 19.98 \\
+        & & Iceberg & 50,138.72 & 2.49 & 19.95 \\
+        \cmidrule{2-6}
+        & \multirow{3}{*}{MOR} 
+          & Delta   & 60,286.08 & 3.95 & 16.69 \\
+        & & Hudi    & 53,187.67 & 3.32 & 18.8 \\
+        & & Iceberg & 58,357.44 & 2.93 & 17.97 \\
+    \midrule
+    
+    % --- UPSERT WORKLOAD ---
+    \multirow{6}{*}{Upsert} 
+        & \multirow{3}{*}{COW} 
+          & Delta   & 38,027.53 & 2.49 & 27.00 \\
+        & & Hudi    & 24,000.88 & 2.21 & 41.72 \\
+        & & Iceberg & 38,927.26 & 2.82 & 26.04 \\
+        \cmidrule{2-6}
+        & \multirow{3}{*}{MOR} 
+          & Delta   & 47,751.06 & 3.12 & 21.28 \\
+        & & Hudi    & 25,005.58 & 2.30 & 40.66 \\
+        & & Iceberg & 41,155.39 & 2.92 & 25.06 \\
+        
+    \bottomrule
+\end{tabular}
+}
+\caption{Calibration Test Results for Delta Lake, Apache Hudi and Apache Iceberg}
+\label{tab:calibration_test_results}
+\end{table}
+
+The calibration results reveal a noticeable throughput gap for Apache Hudi under upsert workloads compared to Delta Lake and Apache Iceberg. This aligns with findings by Jain et al., who observed that Hudi's ingestion throughput can be significantly lower than that of Delta and Iceberg due to the heavy overhead of index generation and key management during the loading phase \cite{jainAnalyzingComparingLakehouse2023}. For each incoming record, Hudi performs index lookups to determine whether the record already exists and to identify its physical file location, which could introduce additional coordination overhead during write execution. This indexing step is performed independently of the chosen table type and therefore affects both COW and MOR configurations.
+
+The primary purpose of this calibration step is to determine realistic and sustainable input rates for the subsequent continuous ingestion benchmarks. The main benchmarking scenarios, which evaluate long-running streaming behavior, system saturation, stability degradation and resource efficiency under sustained load, are discussed in the following section and form the core basis for the study's performance analysis and insights.
+
+\section{Benchmark Test Results}
+\label{section:benchmark_test_results}
