@@ -159,58 +159,63 @@ class WebSalesKafkaProducer:
         print(f"[Kafka] Preloaded {sent} records into {self.topic}")
 
     # ------------------------------------------------------------------
-    # Scenario B: Continuous production => No longer used
+    # Scenario B: Continuous production
     # ------------------------------------------------------------------
-    # def start_continuous(self, source_iter, rate_per_sec, duration_sec):
-    #     self.stop_event.clear()
-    #     self.thread = threading.Thread(
-    #         target=self.run_continuous,
-    #         args=(source_iter, rate_per_sec, duration_sec),
-    #         daemon=True,
-    #     )
-    #     self.thread.start()
+    def start_rate_production_from_jsonl(
+        self,
+        input_path: Path,
+        rate_rps: int,
+        duration_min: int,
+        batch_size: int = 1000,
+    ):
+        """
+        Produce JSONL records at a fixed rate for duration_min minutes.
+        Runs in a background thread.
+        """
+        if not input_path.exists():
+            raise FileNotFoundError(input_path)
 
-    # def run_continuous(self, source_iter, rate_per_sec, duration_sec):
-    #     total_messages = rate_per_sec * duration_sec
-    #     messages_sent = 0
+        interval = batch_size / rate_rps          # seconds per batch
+        end_time = time.time() + duration_min * 60
+        self.stop_event.clear()
 
-    #     for second in range(duration_sec):
-    #         if self.stop_event.is_set():
-    #             break
+        def _run():
+            sent = 0
+            next_send_time = time.perf_counter()
+            with input_path.open("rb") as f:
+                batch = []
+                while time.time() < end_time and not self.stop_event.is_set():
+                    line = f.readline()
+                    # restart file when EOF
+                    if not line:
+                        f.seek(0)
+                        continue
+                    batch.append(line.rstrip(b"\n"))
 
-    #         batch_start = time.monotonic()
-    #         batch_target = min(rate_per_sec, total_messages - messages_sent)
+                    if len(batch) == batch_size:
+                        # send batch
+                        for record in batch:
+                            self.producer.produce(
+                                topic=self.topic,
+                                value=record,
+                                callback=self.delivery_callback,
+                            )
+                        self.producer.poll(0)
+                        sent += batch_size
+                        batch.clear()
 
-    #         for _ in range(batch_target):
-    #             try:
-    #                 record = next(source_iter)
-    #             except StopIteration:
-    #                 self.stop_event.set()
-    #                 break
+                        # rate control
+                        next_send_time += interval
+                        sleep_time = next_send_time - time.perf_counter()
+                        if sleep_time > 0:
+                            time.sleep(sleep_time)
 
-    #             self.producer.produce(
-    #                 topic=self.topic,
-    #                 key=str(record["ws_item_sk"]),
-    #                 value=json.dumps(record),
-    #                 callback=self.delivery_callback,
-    #             )
-    #             messages_sent += 1
+            self.producer.flush()
+            print(f"[Kafka] Sent {sent} records")
+    
+        self.thread = threading.Thread(target=_run, daemon=True)
+        self.thread.start()
 
-    #         self.producer.poll(0)
-
-    #         elapsed = time.monotonic() - batch_start
-    #         sleep_time = max(0, 1.0 - elapsed)
-    #         time.sleep(sleep_time)
-
-    #     self.producer.flush()
-    #     print(f"[Kafka] Sent exactly {messages_sent} messages")
-
-    # def stop(self):
-    #     """
-    #     Stop continuous production gracefully.
-    #     """
-    #     self.stop_event.set()
-    #     if self.thread:
-    #         self.thread.join(timeout=5)
-    #     self.producer.flush()
-    #     print("[Kafka] Producer stopped")
+    def stop(self):
+        """Signal the background producer thread to stop."""
+        self.stop_event.set()

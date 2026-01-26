@@ -11,7 +11,6 @@
 
 import argparse
 import time
-import subprocess
 from pathlib import Path
 
 from pyspark.sql.functions import from_json, col
@@ -38,34 +37,10 @@ TABLE_SCHEMA = StructType(
     ]
 )
 
-def start_kafka_perf_test_with_payload(
-    topic: str,
-    num_records: int,
-    throughput: int,
-    payload_file_in_container: str,
-    broker_container: str = "broker",
-):
-    cmd = [
-        "docker", "exec", broker_container,
-        "/opt/kafka/bin/kafka-producer-perf-test.sh",
-        "--topic", topic,
-        "--num-records", str(num_records),
-        "--throughput", str(throughput),
-        "--payload-file", payload_file_in_container,
-        "--producer-props", "bootstrap.servers=localhost:9092",
-    ]
-
-    print("Starting kafka-producer-perf-test with real payload file:")
-    print(" ".join(cmd))
-
-    return subprocess.Popen(cmd)
-
-
 def log_batch_metrics(
     batch_df,
     batch_id,
     output_path: Path,
-    processing_time: str,
     batch_start_ts: float | None = None,
 ):
     """
@@ -91,11 +66,6 @@ def log_batch_metrics(
     if batch_duration_sec is not None and batch_duration_sec > 0:
         throughput_rps = record_count / batch_duration_sec
     else:
-        # # Fallback for legacy runs that still use a processingTime trigger.
-        # try:
-        #     pt_seconds = float(processing_time.split()[0])
-        #     throughput_rps = record_count / pt_seconds
-        # except Exception:
         throughput_rps = 0.0
 
     # Append to CSV
@@ -114,7 +84,6 @@ def build_streaming_query(
     parsed_stream,
     ingestor,
     workload: str,
-    processing_time: str,
     output_path: Path,
     batch_stats: dict,
     batch_lock: Lock,
@@ -145,7 +114,7 @@ def build_streaming_query(
                 .save(ingestor.table_path))
 
                 # Log metrics
-                log_batch_metrics(batch_df, batch_id, output_path, processing_time, batch_start_ts=batch_start_ts)
+                log_batch_metrics(batch_df, batch_id, output_path, batch_start_ts)
             except Exception as e:
                 with batch_lock:
                     batch_stats["failed"] += 1
@@ -155,7 +124,6 @@ def build_streaming_query(
             parsed_stream.writeStream
             .foreachBatch(_insert_with_metrics)
             .option("checkpointLocation", ingestor.checkpoint_path)
-            #.trigger(processingTime=processing_time)
             .start()
         )
     elif workload == "upsert":
@@ -175,7 +143,7 @@ def build_streaming_query(
                     .mode("append")
                     .save(ingestor.table_path))
 
-                    log_batch_metrics(batch_df, batch_id, output_path, processing_time, batch_start_ts=batch_start_ts)
+                    log_batch_metrics(batch_df, batch_id, output_path, batch_start_ts)
                 except Exception as e:
                     with batch_lock:
                         batch_stats["failed"] += 1
@@ -185,7 +153,6 @@ def build_streaming_query(
                 parsed_stream.writeStream
                 .foreachBatch(_hudi_upsert_with_metrics)
                 .option("checkpointLocation", ingestor.checkpoint_path)
-                #.trigger(processingTime=processing_time)
                 .start()
             )
         else:  # Delta or Iceberg
@@ -199,7 +166,7 @@ def build_streaming_query(
                     # First do the actual upsert
                     ingestor.upsert_sql()(batch_df, batch_id)
                     # Then log metrics for this batch
-                    log_batch_metrics(batch_df, batch_id, output_path, processing_time, batch_start_ts=batch_start_ts)
+                    log_batch_metrics(batch_df, batch_id, output_path, batch_start_ts)
                 except Exception as e:
                     with batch_lock:
                         batch_stats["failed"] += 1
@@ -209,7 +176,6 @@ def build_streaming_query(
                 parsed_stream.writeStream
                 .foreachBatch(_upsert_with_metrics)
                 .option("checkpointLocation", ingestor.checkpoint_path)
-                #.trigger(processingTime=processing_time)
                 .start()
             )
     else:
@@ -217,7 +183,7 @@ def build_streaming_query(
     return query
 
 
-def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, optimized: bool, processing_time: str):
+def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, optimized: bool):
     bucket_name = "scenario-b"
     kafka_topic = "web_sales_topic_B"
     kafka_group = "spark-streaming-scenario-b"
@@ -233,7 +199,7 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
     create_minio_bucket(bucket_name)#
 
     # 2) Ensure topic exists
-    producer = WebSalesKafkaProducer(bootstrap_servers=settings.KAFKA_BOOTSTRAP, topic=kafka_topic)
+    producer = WebSalesKafkaProducer(bootstrap_servers=settings.KAFKA_BOOTSTRAP, topic=kafka_topic, partitions=10)
 
     # 3) Start Spark session
     print("--- Initializing Spark Session ---")
@@ -280,12 +246,11 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
     )
 
     # 6) Start ingestion + metrics
-    output_path = Path(f"data/metrics/Scenario_B/{format_name}_{optimized}_{workload}_{CURRENT_TIME}/")
+    output_path = Path(f"data/metrics/Scenario_B/{format_name}_{optimized}_{workload}_{CURRENT_TIME}({rate})/")
     query = build_streaming_query(
         parsed_stream=parsed_stream,
         ingestor=ingestor,
         workload=workload,
-        processing_time=processing_time,
         output_path=output_path,
         batch_stats=batch_stats,
         batch_lock=batch_lock,
@@ -293,14 +258,14 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
     time.sleep(5)  # Give Spark a moment to start
     sampler = MetricsSampler(
         output_path,
-        1.0,
+        5.0,
         ingestor,
         settings.KAFKA_BOOTSTRAP,
         kafka_topic,
         kafka_group,
         spark_query=query,
     )
-    print(f"--- Starting ingestion (processingTime = {processing_time}) ---")
+    print(f"--- Starting ingestion ---")
     sampler.start()
     start_time = time.time()
     #  Start continuous Kafka producer
@@ -311,20 +276,13 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
         f"({records_to_send} records total) ---"
     )
 
-    payload_file = "/tmp/web_sales_small.jsonl"
-
-    kafka_proc = start_kafka_perf_test_with_payload(
-        topic=kafka_topic,
-        num_records=records_to_send,
-        throughput=rate,
-        payload_file_in_container=payload_file,
+    producer.start_rate_production_from_jsonl(
+        input_path=Path("data/raw/web_sales.jsonl"),
+        rate_rps=rate,
+        duration_min=duration_min,
+        batch_size=1000,
     )
-
-    time.sleep(duration_min * 60)
-    # stop producer if still running
-    if kafka_proc.poll() is None:
-        kafka_proc.terminate()
-        kafka_proc.wait()
+    producer.thread.join()
 
     # Let Spark consume & commit everything
     query.processAllAvailable()
@@ -350,7 +308,6 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
         "scenario": "Scenario_B",
         "format": format_name,
         "kafka_rate_rps": rate,
-        "trigger": f"processingTime={processing_time}",
         "duration_sec": total_time,
         "records_processed": total_records,
         "throughput_rps": throughput_rps,
@@ -380,8 +337,6 @@ if __name__ == "__main__":
     parser.add_argument("--workload", type=str, default="insert", choices=["insert", "upsert"])
     parser.add_argument("--optimized", type=int, default=0, choices=[0, 1],
                         help="0 = out-of-the-box, 1 = tuned/MOR")
-    parser.add_argument("--processing-time", type=str, default="5 seconds",
-                        help="Spark Structured Streaming processing time trigger interval")
     args = parser.parse_args()
 
-    orchestrate(args.format, args.rate, args.duration, args.workload, bool(args.optimized), args.processing_time)
+    orchestrate(args.format, args.rate, args.duration, args.workload, bool(args.optimized))
