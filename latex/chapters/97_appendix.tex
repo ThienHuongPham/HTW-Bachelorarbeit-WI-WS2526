@@ -147,3 +147,78 @@ volumes:
   minio_storage:
 \end{lstlisting}
 \end{figure}
+
+
+% Appendix E
+\vspace{2em}
+\section{Spark RSS Memory Usage (Mean and Maximum across runs)}
+\label{sec:appendix_spark_rss_memory}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{l l l r r r r r r}
+\toprule
+\textbf{Rate} & \textbf{Strategy} & \textbf{Format}
+& \multicolumn{3}{c}{\textbf{Insert RSS (MB)}}
+& \multicolumn{3}{c}{\textbf{Upsert RSS (MB)}} \\
+\cmidrule(lr){4-6} \cmidrule(lr){7-9}
+ &  & 
+ & \textbf{Mean} & \textbf{Median} & \textbf{Max}
+ & \textbf{Mean} & \textbf{Median} & \textbf{Max} \\
+\midrule
+
+% --------- 1000 rps ----------
+\multirow{6}{*}{1000 rps}
+    & \multirow{3}{*}{COW}
+        & Delta   
+        & 2157.18 & 2156.13 & 2216.06
+        & 2282.37 & 2238.84 & 2376.60 \\
+    &   & Hudi    
+        & 2078.62 & 2115.99 & 2123.24
+        & 2007.71 & 2024.49 & 2099.80 \\
+    &   & Iceberg 
+        & 2013.33 & 2013.33 & 2071.55
+        & 2186.99 & 2195.00 & 2244.78 \\
+    \cmidrule{2-9}
+    & \multirow{3}{*}{MOR}
+        & Delta   
+        & 2183.19 & 2183.19 & 2207.88
+        & 2187.42 & 2192.95 & 2224.05 \\
+    &   & Hudi    
+        & 2031.09 & 2017.41 & 2063.10
+        & 2019.37 & 2032.05 & 2036.76 \\
+    &   & Iceberg 
+        & 2003.05 & 2002.48 & 2022.04
+        & 2239.40 & 2247.12 & 2259.52 \\
+
+\midrule
+
+% --------- 10000 rps ----------
+\multirow{6}{*}{10000 rps}
+    & \multirow{3}{*}{COW}
+        & Delta   
+        & 1878.20 & 1917.15 & 1935.79
+        & 1930.90 & 1931.97 & 1940.08 \\
+    &   & Hudi    
+        & 1891.44 & 1881.20 & 1933.10
+        & 1921.14 & 1921.84 & 1922.07 \\
+    &   & Iceberg 
+        & 1944.31 & 1960.17 & 1975.23
+        & 2017.46 & 2019.19 & 2025.47 \\
+    \cmidrule{2-9}
+    & \multirow{3}{*}{MOR}
+        & Delta   
+        & 1931.47 & 1911.74 & 1980.02
+        & 1956.57 & 1958.34 & 1965.51 \\
+    &   & Hudi    
+        & 1897.66 & 1870.06 & 1954.67
+        & 1933.33 & 1936.41 & 1941.90 \\
+    &   & Iceberg 
+        & 1878.08 & 1885.67 & 1916.25
+        & 2072.33 & 2080.60 & 2114.57 \\
+
+\bottomrule
+\end{tabular}
+\end{table}
+
+
