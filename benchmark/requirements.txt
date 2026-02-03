@@ -3,3 +3,5 @@ ipykernel
 minio
 pandas
 confluent-kafka
+matplotlib
+spicy

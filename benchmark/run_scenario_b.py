@@ -12,6 +12,7 @@
 import argparse
 import time
 from pathlib import Path
+import traceback
 
 from pyspark.sql.functions import from_json, col
 from datetime import datetime
@@ -97,7 +98,7 @@ def build_streaming_query(
 
     if workload == "insert":
         if format_name == "hudi":
-            write_options["hoodie.datasource.write.operation"] = "bulk-insert"
+            write_options["hoodie.datasource.write.operation"] = "bulk_insert"
         def _insert_with_metrics(batch_df, batch_id):
             if batch_df.rdd.isEmpty():
                 return
@@ -247,85 +248,171 @@ def orchestrate(format_name: str, rate: int, duration_min: int, workload: str, o
 
     # 6) Start ingestion + metrics
     output_path = Path(f"data/metrics/Scenario_B/{format_name}_{optimized}_{workload}_{CURRENT_TIME}({rate})/")
-    query = build_streaming_query(
-        parsed_stream=parsed_stream,
-        ingestor=ingestor,
-        workload=workload,
-        output_path=output_path,
-        batch_stats=batch_stats,
-        batch_lock=batch_lock,
-    )
-    time.sleep(5)  # Give Spark a moment to start
-    sampler = MetricsSampler(
-        output_path,
-        5.0,
-        ingestor,
-        settings.KAFKA_BOOTSTRAP,
-        kafka_topic,
-        kafka_group,
-        spark_query=query,
-    )
-    print(f"--- Starting ingestion ---")
-    sampler.start()
+    output_path.mkdir(parents=True, exist_ok=True)
+
+    query = None
+    sampler = None
     start_time = time.time()
-    #  Start continuous Kafka producer
-    records_to_send = rate * duration_min * 60
+    end_time = None
+    status = "success"
+    error = None
+    spark_query_exception = None
 
-    print(
-        f"--- Starting Kafka perf-test: {rate} rec/s for {duration_min} min "
-        f"({records_to_send} records total) ---"
-    )
+    try:
+        query = build_streaming_query(
+            parsed_stream=parsed_stream,
+            ingestor=ingestor,
+            workload=workload,
+            output_path=output_path,
+            batch_stats=batch_stats,
+            batch_lock=batch_lock,
+        )
+        time.sleep(5)  # Give Spark a moment to start
 
-    producer.start_rate_production_from_jsonl(
-        input_path=Path("data/raw/web_sales.jsonl"),
-        rate_rps=rate,
-        duration_min=duration_min,
-        batch_size=1000,
-    )
-    producer.thread.join()
+        sampler = MetricsSampler(
+            output_path,
+            5.0,
+            ingestor,
+            settings.KAFKA_BOOTSTRAP,
+            kafka_topic,
+            kafka_group,
+            spark_query=query,
+        )
+        print(f"--- Starting ingestion ---")
+        sampler.start()
 
-    # Let Spark consume & commit everything
-    query.processAllAvailable()
-    query.stop()
-    sampler.stop()
-    end_time = time.time()
+        # Start continuous Kafka producer
+        records_to_send = rate * duration_min * 60
+        print(
+            f"--- Starting Kafka perf-test: {rate} rec/s for {duration_min} min "
+            f"({records_to_send} records total) ---"
+        )
+        producer.start_rate_production_from_jsonl(
+            input_path=Path("data/raw/web_sales.jsonl"),
+            rate_rps=rate,
+            duration_min=duration_min,
+            batch_size=1000,
+        )
 
-    # 7) Aggregate results
-    total_batches = batch_stats["total"]
-    failed_batches = batch_stats["failed"]
+        # Fail fast: if Spark query dies (OOM), stop producer and exit early.
+        while producer.thread is not None and producer.thread.is_alive():
+            if query is not None:
+                try:
+                    if not query.isActive:
+                        try:
+                            spark_query_exception = str(query.exception())
+                        except Exception:
+                            spark_query_exception = None
+                        print("[ERROR] Spark streaming query terminated early; stopping Kafka producer")
+                        producer.stop()
+                        break
+                except Exception:
+                    print("[ERROR] Unable to read Spark query status; stopping Kafka producer")
+                    producer.stop()
+                    break
+            time.sleep(1)
 
-    batch_error_rate = (
-        failed_batches / total_batches
-        if total_batches > 0 else 0.0
-    )
-    total_records = ingestor.read_table_df().count()
-    total_time = end_time - start_time
-    throughput_rps = total_records / total_time
-    total_bytes = ingestor.get_size_in_bytes(ingestor.table_path, "all")
-    throughput_mb_s = (total_bytes / (1024 * 1024)) / total_time
+        if producer.thread is not None:
+            producer.thread.join()
 
-    run_summary = {
-        "scenario": "Scenario_B",
-        "format": format_name,
-        "kafka_rate_rps": rate,
-        "duration_sec": total_time,
-        "records_processed": total_records,
-        "throughput_rps": throughput_rps,
-        "throughput_mb_s": throughput_mb_s,
-        "total_bytes_written": total_bytes,
-        "total_batches": total_batches,
-        "failed_batches": failed_batches,
-        "batch_error_rate": batch_error_rate,
-        "metrics_csv": str(output_path / "metrics.csv"),
-        "table_path": ingestor.table_path
-    }
-    sampler.write_run_summary(run_summary)
+        # Let Spark consume & commit everything (if still alive)
+        if query is not None:
+            try:
+                if query.isActive:
+                    query.processAllAvailable()
+            except Exception as e:
+                status = "failed"
+                error = f"processAllAvailable failed: {e}"
+                raise
+
+    except Exception as e:
+        status = "failed"
+        if error is None:
+            error = f"{type(e).__name__}: {e}"
+        if query is not None and spark_query_exception is None:
+            try:
+                spark_query_exception = str(query.exception())
+            except Exception:
+                spark_query_exception = None
+        print(f"[ERROR] Scenario B failed: {error}")
+        traceback.print_exc()
+    finally:
+        end_time = time.time()
+
+        # Stop query + sampler cleanly
+        if query is not None:
+            try:
+                query.stop()
+            except Exception:
+                pass
+        if sampler is not None:
+            try:
+                sampler.stop()
+            except Exception:
+                pass
+
+        # 7) Aggregate results (best-effort so we still get summary.json)
+        total_batches = batch_stats["total"]
+        failed_batches = batch_stats["failed"]
+        batch_error_rate = (
+            failed_batches / total_batches
+            if total_batches > 0 else 0.0
+        )
+
+        total_time = (end_time - start_time) if end_time is not None else None
+        total_records = -1
+        total_bytes = -1
+        throughput_rps = None
+        throughput_mb_s = None
+
+        try:
+            total_records = ingestor.read_table_df().count()
+        except Exception:
+            pass
+        try:
+            total_bytes = ingestor.get_size_in_bytes(ingestor.table_path, "all")
+        except Exception:
+            pass
+
+        if total_time and total_time > 0 and total_records != -1:
+            throughput_rps = total_records / total_time
+        if total_time and total_time > 0 and total_bytes != -1:
+            throughput_mb_s = (total_bytes / (1024 * 1024)) / total_time
+
+        run_summary = {
+            "scenario": "Scenario_B",
+            "status": status,
+            "error": error,
+            "spark_query_exception": spark_query_exception,
+            "format": format_name,
+            "kafka_rate_rps": rate,
+            "duration_sec": total_time,
+            "records_processed": total_records,
+            "throughput_rps": throughput_rps,
+            "throughput_mb_s": throughput_mb_s,
+            "total_bytes_written": total_bytes,
+            "total_batches": total_batches,
+            "failed_batches": failed_batches,
+            "batch_error_rate": batch_error_rate,
+            "metrics_csv": str(output_path / "metrics.csv"),
+            "table_path": ingestor.table_path,
+        }
+
+        # Ensure we always write a summary, even for failed runs.
+        try:
+            if sampler is None:
+                MetricsSampler(output_path).write_run_summary(run_summary)
+            else:
+                sampler.write_run_summary(run_summary)
+        except Exception as e:
+            print(f"[ERROR] Failed to write summary.json: {e}")
 
     print("\n" + "=" * 30)
-    print(f"SCENARIO B COMPLETE: {format_name.upper()}")
+    print(f"SCENARIO B COMPLETE: {format_name.upper()} ({status})")
     print(f"Kafka rate: {rate} rec/s")
     print(f"Duration: {duration_min} min")
-    print(f"Throughput: {throughput_rps:.2f} rec/s")
+    if throughput_rps is not None:
+        print(f"Throughput: {throughput_rps:.2f} rec/s")
     print("=" * 30 + "\n")
 
 

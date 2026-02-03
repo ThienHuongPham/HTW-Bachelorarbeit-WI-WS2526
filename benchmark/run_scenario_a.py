@@ -27,7 +27,15 @@ from utils.metrics_sampler import MetricsSampler
 from utils.kafka_producer import WebSalesKafkaProducer
 from tpcds.data_utils import WEB_SALES_SCHEMA, generate_tpcds_data
 
+from pyspark.sql.types import StructType, StructField, TimestampType
+
 CURRENT_TIME = datetime.now().strftime("%d-%m_%H-%M")
+PAYLOAD_SCHEMA = WEB_SALES_SCHEMA
+TABLE_SCHEMA = StructType(
+    PAYLOAD_SCHEMA.fields + [
+        StructField("event_time", TimestampType(), True)
+    ]
+)
 
 def build_available_now_query(
     parsed_stream,
@@ -104,11 +112,11 @@ def orchestrate(format_name: str, count: int, scale: int, workload: str, optimiz
 
     # 5) Choose ingestor and initialize empty table
     if format_name == "delta":
-        ingestor = DeltaIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name, optimized=optimized)
+        ingestor = DeltaIngestor(spark, settings, TABLE_SCHEMA, bucket_name, optimized=optimized)
     elif format_name == "hudi":
-        ingestor = HudiIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name, optimized=optimized)
+        ingestor = HudiIngestor(spark, settings, TABLE_SCHEMA, bucket_name, optimized=optimized)
     elif format_name == "iceberg":
-        ingestor = IcebergIngestor(spark, settings, WEB_SALES_SCHEMA, bucket_name, optimized=optimized)
+        ingestor = IcebergIngestor(spark, settings, TABLE_SCHEMA, bucket_name, optimized=optimized)
     else:
         raise ValueError("format must be one of: delta, hudi, iceberg")
 
@@ -126,8 +134,9 @@ def orchestrate(format_name: str, count: int, scale: int, workload: str, optimiz
     )
     raw_stream = reader.load()
     parsed_stream = raw_stream.select(
-        from_json(col("value").cast("string"), WEB_SALES_SCHEMA).alias("data")
-    ).select("data.*")
+        from_json(col("value").cast("string"), PAYLOAD_SCHEMA).alias("data"),
+        col("timestamp").alias("event_time")
+    ).select("data.*", "event_time")
 
     # 7) Run ingestion with metrics sampling
     print("--- Starting ingestion (Trigger.AvailableNow) ---")
