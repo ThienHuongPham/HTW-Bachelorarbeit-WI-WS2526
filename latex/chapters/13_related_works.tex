@@ -49,11 +49,11 @@ To address these gaps, this thesis proposes a comprehensive experimental framewo
 \begin{itemize}
 \item \textbf{RQ1 (Data Freshness):} How does end-to-end data freshness (ingestion latency) differ across Delta Lake, Apache Iceberg and Apache Hudi under continuous streaming workloads, when comparing COW and MOR strategies as well as insert and upsert operations?
 
-\item \textbf{RQ2 (System Stability and Degradation):} How does ingestion throughput evolve over time for each table format, and to what extent do Delta Lake, Apache Iceberg and Apache Hudi exhibit performance degradation during prolonged streaming ingestion, considering both COW and MOR strategies as well as insert and upsert workloads?
+\item \textbf{RQ2 (System Stability and Degradation):} How does consumer lag evolve over time for each table format, and to what extent do Delta Lake, Apache Iceberg and Apache Hudi exhibit performance degradation during prolonged streaming ingestion, considering both COW and MOR strategies as well as insert and upsert workloads?
 
 \item \textbf{RQ3 (Resource Efficiency and Storage Overhead):} What are the differences in \ac{CPU} and memory utilization required to sustain reliable streaming ingestion across Delta Lake, Apache Iceberg and Apache Hudi, and how does the resulting storage footprint (including data files, transaction logs and metadata) compare under COW and MOR strategies as well as insert and upsert workloads?
 
-\item \textbf{RQ4 (Reliability and Saturation):} How reliable are the ingestion pipelines of Delta Lake, Apache Iceberg and Apache Hudi under continuous streaming workloads, as measured by error rate, and how does system saturation evolve as input rates increase, considering both COW and MOR strategies as well as insert and upsert operations? 
+\item \textbf{RQ4 (Reliability):} How reliable are the ingestion pipelines of Delta Lake, Apache Iceberg and Apache Hudi under continuous streaming workloads, as measured by error rate? 
 \end{itemize}
 
 The detailed experimental design and methodology to answer these questions will be presented in Chapter \ref{chapter:methodology} and Chapter \ref{chapter:implementation}, followed by the results and analysis in Chapter \ref{chapter:analysis}.
