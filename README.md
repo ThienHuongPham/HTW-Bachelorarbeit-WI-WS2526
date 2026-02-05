@@ -1,74 +1,86 @@
 # Bachelorarbeit-WI-HTW-WS2526
 
-## Project Structure
+Dieses Repository enthält den vollständigen Implementierungs-, Benchmark- und Analysecode sowie die während der Experimente erhobenen Metrik-Logs für die Bachelorarbeit: **"Benchmarking Open Table Formats in a Streaming On-Premise Data Lakehouse"**. Ziel der Arbeit ist der Vergleich offener Tabellenformate (Delta Lake, Apache Iceberg, Apache Hudi) unter kontinuierlicher Dateningestion mithilfe von Apache Kafka und Apache Spark in einer "on-premise" Lakehouse-Umgebung
+
+## Repository-Struktur
 
 ```text
 benchmark/
+├── data/metrics/              # Während der Benchmarks erfasste Metrik-Logs
 ├── tpcds/
 │   ├── __init__.py
-│   ├── build_tpcds.sh         # Compile TPC-DS data generator tool
+│   ├── build_tpcds.sh         # Kompilierung des TPC-DS-Datengenerators
 │   └── data_utils.py
-├── utils/
-├── requirements.txt           # Python dependencies
-├── run_scenario_a.py          # Calibration test
-├── run_scenario_b.py          # Main benchmark scenario
-└── analysis.ipynb             # For parsing logs and generating graphs
+├── utils/                     # Hilfsfunktionen
+├── requirements.txt           # Python-Abhängigkeiten
+├── run_scenario_a.py          # Szenario A: Calibration Test
+├── run_scenario_b.py          # Szenario B: Streaming Benchmark
+└── analysis.ipynb             # Auswertung der Logs und Generierung der Diagramme
+
 kafka/
-└── docker-compose.yml
+└── docker-compose.yml         # Kafka-Setup
+
+minio/
+└── docker-compose.yml         # MinIO
+
 latex/
 ├── .texbuild/
-│   └── thesis.pdf             # Compiled PDF output of the thesis
-├── chapters/                  # Individual .tex files for each chapter
-├── pictures/                  # Images and plotted graphs
-├── references/                # Bibliography files (.bib)
-├── settings/                  # Preamble
-└── thesis.tex                 # Main LaTeX entry point
-minio/
-└── docker-compose.yml      
-.gitignore                   
-README.md       
+│   └── thesis.pdf             # Kompilierte PDF-Version der Arbeit
+├── chapters/                  # Einzelne Kapitel (.tex)
+├── pictures/                  # Abbildungen und Diagramme
+├── references/                # Literaturverzeichnis (.bib)
+├── settings/                  # LaTeX-Präambel
+└── thesis.tex                 # Haupt-LaTeX-Datei
+
+.gitignore
+README.md
 ```   
 
 ## Prerequisite
-- Download TPC-DS benchmark from https://www.tpc.org/tpc_documents_current_versions/current_specifications5.asp and add inside **tpcds/** folder
+Der TPC-DS Benchmark muss manuell heruntergeladen werden: https://www.tpc.org/tpc_documents_current_versions/current_specifications5.asp. Anschließend ist der Inhalt wie folgt platzieren:
 ```text
 tpcds/
-   ├── tcpds_kit/               ←----------- Add here
+   ├── tcpds_kit/               ←----------- hier einfügen
    ├── __init__.py
    ├── build_tpcds.sh       
    └── data_utils.py
 ```   
 
-## Execution steps
-1. Download TPC-DS benchmark as mentioned in Prerequisite and run **build_tpcds.sh** to compile data generator tool
-2. Create virtual environment based on **requirements.txt** (The versions were used are Python 3.11.14 and Java 17.0.17)
-3. Start MinIO and Kafka containers (`docker compose up -d`)
-4. Copy test data into Kafka container (for main benchmark scenario):
-```bash
-cd benchmark
-head -n 200000 data/raw/web_sales.jsonl > /tmp/web_sales_small.jsonl
-docker cp /tmp/web_sales_small.jsonl broker:/tmp/web_sales_small.jsonl
-```
-5. Start calibration test by:
-```bash
-cd benchmark
-python run_scenario_a.py 
-```
-Arguments here are: 
-- **--format**: type=str, required=True, choices=["delta", "hudi", "iceberg"]
-- **--count**: type=int, default=1_000_000, help="Records to preload into Kafka"
-- **--scale**: type=int, default=5, help="TPC-DS scale for generation if raw missing"
-- **--workload**: type=str, default="insert", choices=["insert", "upsert"]
-- **--optimized**: type=int, default=0, choices=[0, 1], help="0 = out-of-the-box/COW, 1 = tuned/MOR"
-6. Start main benchmark scenario by:
-```bash
-cd benchmark
-python run_scenario_b.py 
-```
-Arguments here are: 
-- **--format**: type=str, required=True, choices=["delta", "hudi", "iceberg"]
-- **--workload**: type=str, default="insert", choices=["insert", "upsert"]
-- **--optimized**: type=int, default=0, choices=[0, 1], help="0 = out-of-the-box/COW, 1 = tuned/MOR"
-- **--rate**: type=int, default=20000, help="Kafka production rate (records/sec)"
-- **--duration**: type=int, default=3, help="Duration in minutes"
+## Ausführungsanleitung
+1. TPC-DS herunterladen und Datengenerator mit folgendem Skript kompilieren:
+   ```bash
+   cd benchmark/tpcds
+   ./build_tpcds.sh
+   ```
+2. Virtuelle Umgebung mit **requirements.txt** erstellen (Verwendete Versionen sind Python 3.11.14 und Java 17.0.17)
+3. Kafka und MinIO starten (`docker compose up -d`)
+4. Calibration Test:
+   ```bash
+   cd benchmark
+   python run_scenario_a.py 
+   ```
+   Parameter: 
+   - **--format**: type=str, required=True, choices=["delta", "hudi", "iceberg"]
+   - **--count**: type=int, default=1_000_000, help="Records to preload into Kafka"
+   - **--scale**: type=int, default=5, help="TPC-DS scale for generation if raw missing"
+   - **--workload**: type=str, default="insert", choices=["insert", "upsert"]
+   - **--optimized**: type=int, default=0, choices=[0, 1], help="0 = out-of-the-box/COW, 1 = tuned/MOR"
+5. Streaming Benchmark:
+   ```bash
+   cd benchmark
+   python run_scenario_b.py 
+   ```
+   Parameter: 
+   - **--format**: type=str, required=True, choices=["delta", "hudi", "iceberg"]
+   - **--workload**: type=str, default="insert", choices=["insert", "upsert"]
+   - **--optimized**: type=int, default=0, choices=[0, 1], help="0 = out-of-the-box/COW, 1 = tuned/MOR"
+   - **--rate**: type=int, default=20000, help="Kafka production rate (records/sec)"
+   - **--duration**: type=int, default=3, help="Duration in minutes"
 
+## Lizenz
+Dieses Projekt dient ausschließlich wissenschaftlichen Zwecken im Rahmen einer Bachelorarbeit.
+- Autor: Thien Huong Pham
+- Studiengang: Wirtschaftsinformatik
+- Hochschule: HTW Berlin
+- Erstgutachter: Prof. Dr. Martin Kempa
+- Zweitgutachter: Gregor Maximilian Flachs
