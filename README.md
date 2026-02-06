@@ -77,6 +77,11 @@ tpcds/
    - **--rate**: type=int, default=20000, help="Kafka production rate (records/sec)"
    - **--duration**: type=int, default=3, help="Duration in minutes"
 
+## Datenmanagementplan
+- **Datenursprung/Softwarepaket**: Im Rahmen der Bachelorarbeit werden technische Log‑ und Metrikdaten aus Benchmarkläufen erhoben, die ausschließlich zu Forschungszwecken für diese Arbeit erhoben werden und keine personenbezogenen Daten enthalten. Die Benchmarks werden automatisiert über Python‑Skripte ausgeführt.
+- **Zeitraum**: Die Datenerhebung erfolgt im Zeitraum von 01.01.2026 bis 06.02.2026
+- **Datenformate und ‑größe**: Die Metrik‑ und Logdaten werden als CSV- und JSON-Dateien gespeichert. Der gesamte Ordner mit den Metriken wurde zu einer 1,92 MB großen zip-Datei komprimiert, und das gesamte Projekt in GitLab hat eine Größe von 16,2 MB.
+
 ## Lizenz
 Dieses Projekt dient ausschließlich wissenschaftlichen Zwecken im Rahmen einer Bachelorarbeit.
 - Autor: Thien Huong Pham
